@@ -115,7 +115,7 @@ Off by default; how it works and what was never tried on a real panel: `docs/spi
 ## Open, outside this image
 - Polis: no raster drivers, so a printer that does not take PDF does not print. Every role has an access PIN
   since universal-pin (alnasl-pin). Nunki: needs a real Pi to hear HDMI and the jack. Neither repo is changed by v7.
-7.7.3 (apps as in versions.json at the build; the image itself changes): a Pi 3 whose HDMI screen went while remote
+7.7.3: Alnasl 0.26.4, Arkab 0.7.7 (Polis 0.7.0, Nunki 0.9.1 unchanged); the image itself changes too. A Pi 3 whose HDMI screen went while remote
 browsers kept working sent diagnostics without one memory figure. The diagnostics now have a "Memory, power and
 crashes" section: free, /proc/meminfo, swap and zram, the largest programs, every Chromium process by type, memory
 per service and per container, the kiosk's /tmp, the OOM killer this boot and the previous one, the supply voltage
@@ -130,3 +130,7 @@ back-forward cache; its disk cache is 16 MB; the GenAI model download is off by 
 `/etc/chromium.d/dev-shm` test ("[: 473698304: unexpected operator") is gone. Debug SSH images: port 22 on Ethernet
 and Wi-Fi only (no longer any interface), on tailscale0 while remote access is on, where their own sshd answers
 instead of Tailscale SSH (docs/debug-ssh.md).
+The apps: Alnasl 0.26.3/0.26.4 keep the clock in step (no ten-second lag and burst), count a running clock down in
+the browser, answer the watchdog's plain `curl` of `/` in one line, and stop treating UTC as the hall's place;
+Arkab 0.7.7 no longer re-reads a DGT board's whole memory (three silent seconds on the loop) at every 0x7C mark.
+No image impact beyond what is listed above.
