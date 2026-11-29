@@ -64,8 +64,17 @@ hotspot_v6() { [ -e "$HS_FLAG" ] && echo "-A $CHAIN -i $HS_IF -j DROP"; return 0
 # DEBUG SSH IMAGES ONLY (build.ps1 -DebugSsh, docs/debug-ssh.md): the build drops this flag into the image and
 # sshd then gets port 22 on Ethernet and Wi-Fi. It comes after the hotspot's wlan0 DROP, so a phone on the setup
 # hotspot still gets nothing. A normal image has no flag and no sshd, and this prints nothing.
+# v7.7.3: by interface, no longer "any": Ethernet (e+, as 10-wired.network matches e*), Wi-Fi (wlan+), and tailscale0
+# while remote access is on (in a debug image alnasl-tailscale leaves port 22 of the tailnet address to this sshd).
+# Not docker's bridges, not anything else that may appear.
 DBG_SSH_FLAG=/etc/alnasl/debug-ssh
-ssh_rule() { [ -e "$DBG_SSH_FLAG" ] && echo "-A $CHAIN -p tcp --dport 22 -j ACCEPT"; return 0; }
+ssh_rule() {
+  [ -e "$DBG_SSH_FLAG" ] || return 0
+  echo "-A $CHAIN -i e+ -p tcp --dport 22 -j ACCEPT"
+  echo "-A $CHAIN -i wlan+ -p tcp --dport 22 -j ACCEPT"
+  [ -e "${TS_FLAG:-/nonexistent}" ] && echo "-A $CHAIN -i tailscale0 -p tcp --dport 22 -j ACCEPT"
+  return 0
+}
 app_rule() { [ -n "$PORT" ] && echo "-A $CHAIN -p tcp --dport $PORT -j ACCEPT"; }
 TS_FLAG=/run/alnasl-tailscale/active
 case "$ROLE" in arkab) TS_PORT=4050 ;; polis) TS_PORT=4061 ;; nunki) TS_PORT=4062 ;; *) TS_PORT=4040 ;; esac

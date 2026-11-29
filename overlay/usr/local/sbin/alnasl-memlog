@@ -1,0 +1,75 @@
+#!/bin/bash
+# alnasl-memlog (v7.7.3): one line of memory a minute, on the data partition, for as long as the box runs.
+#
+# alnasl-lowmem's record (/boot/efi/alnasl-mem.txt) covers the first 20 minutes of a boot on a small board. A box
+# whose screen goes after two hours left nothing: the diagnostics of 7.7.1 had no memory figure at all. This one
+# keeps going, on every board, so a crash, a freeze or a pulled plug leaves its last minutes behind.
+#
+#   /data/alnasl-mem/mem.log     one line a minute; at 512 KB it becomes mem.log.1 (the one before is dropped),
+#                                so the two never pass 1 MB: about three days of a box at work.
+#   a "boot" line at the start, a "stopped" line when systemd stops it (a shutdown or reboot the box was asked
+#   for). A boot whose last line is a sample, not "stopped", ended without warning: power, a freeze, the watchdog.
+#
+# Little wear: one append of ~300 bytes a minute, no sync of its own (ext4 commits it within 5 s), nothing else
+# written. Little cost: a few reads of /proc, one ps. No secrets: sizes and program names (the command name, never
+# its arguments).
+#
+# ALNASL_MEMLOG_DIR, _MEMINFO, _EVERY, _COUNT, _MAX point it elsewhere and end it (scripts/test-scripts.sh).
+set -u
+DIR=${ALNASL_MEMLOG_DIR:-/data/alnasl-mem}
+MEMINFO=${ALNASL_MEMLOG_MEMINFO:-/proc/meminfo}
+EVERY=${ALNASL_MEMLOG_EVERY:-60}
+COUNT=${ALNASL_MEMLOG_COUNT:-0}     # 0: for ever
+MAX=${ALNASL_MEMLOG_MAX:-524288}
+LOG=$DIR/mem.log
+
+if [ -z "${ALNASL_MEMLOG_DIR:-}" ] && ! mountpoint -q /data 2>/dev/null; then
+  echo "alnasl-memlog: /data is not mounted (see alnasl-data); no memory log this boot"; exit 0
+fi
+mkdir -p "$DIR" 2>/dev/null || { echo "alnasl-memlog: cannot make $DIR; no memory log"; exit 0; }
+
+mi() { sed -n "s/^$1:[[:space:]]*\([0-9]*\).*/\1/p" "$MEMINFO" 2>/dev/null | head -n 1; }
+zram_count() { local z; z=$(grep -c "^/dev/zram" /proc/swaps 2>/dev/null); echo "${z:-0}"; }
+mb() { echo $(( ${1:-0} / 1024 )); }
+
+rotate() {
+  local sz
+  sz=$(stat -c %s "$LOG" 2>/dev/null || echo 0)
+  [ "$sz" -ge "$MAX" ] && mv -f "$LOG" "$LOG.1" 2>/dev/null
+  return 0
+}
+
+line() { rotate; printf '%s %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$*" >> "$LOG" 2>/dev/null; }
+
+sample() {
+  local avail free shm st sf zr ch chn chk top psi kt pid
+  avail=$(mi MemAvailable); free=$(mi MemFree); shm=$(mi Shmem)
+  st=$(mi SwapTotal); sf=$(mi SwapFree)
+  # zram: what the swapped pages take once compressed (mm_stat field 2, bytes)
+  zr=$(awk '{print int($2/1048576)}' /sys/block/zram0/mm_stat 2>/dev/null)
+  # every Chromium process together (the kiosk's browser, its renderers, its GPU and utility processes)
+  read -r chn ch < <(ps -C chromium -o rss= 2>/dev/null | awk '{n++; s+=$1} END {print n+0, int(s/1024)}')
+  # the kiosk container's /tmp (its profile, cache and Chromium's shared memory): used/size in MB
+  pid=$(pgrep -o -x chromium 2>/dev/null)
+  kt=""; [ -n "$pid" ] && kt=$(df -k "/proc/$pid/root/tmp" 2>/dev/null | awk 'NR==2 {printf "%d/%dM", $3/1024, $2/1024}')
+  top=$(ps -eo rss=,comm= --sort=-rss 2>/dev/null | head -n 5 | awk '{printf "%s %dM, ", $2, $1/1024}')
+  psi=$(sed -n 's/^full avg10=\([0-9.]*\) .*/\1/p' /proc/pressure/memory 2>/dev/null)
+  chk="chromium ${chn:-0}x ${ch:-0}M"
+  line "up $(cut -d. -f1 /proc/uptime 2>/dev/null)s avail $(mb "$avail")M free $(mb "$free")M shmem $(mb "$shm")M" \
+       "swap $(mb $(( ${st:-0} - ${sf:-0} )))/$(mb "$st")M${zr:+ zram ${zr}M} load $(cut -d' ' -f1-3 /proc/loadavg 2>/dev/null)" \
+       "$chk${kt:+ kiosk-tmp $kt}${psi:+ psi-full $psi} | ${top%, }"
+}
+
+stopped=0
+on_stop() { [ "$stopped" = 1 ] && exit 0; stopped=1; line "stopped (asked to: shutdown, reboot or a stop of the service)"; exit 0; }
+trap on_stop TERM INT
+
+line "boot $(cat /proc/sys/kernel/random/boot_id 2>/dev/null | cut -c1-8) $(sed -n 's/^ALNASL_VERSION=//p' /etc/alnasl/image-release 2>/dev/null | head -n 1) $(mb "$(mi MemTotal)")M memory, $(zram_count) zram swap"
+i=0
+while :; do
+  sample
+  i=$((i + 1))
+  [ "$COUNT" -gt 0 ] && [ "$i" -ge "$COUNT" ] && break
+  sleep "$EVERY" & wait $!
+done
+exit 0

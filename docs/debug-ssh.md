@@ -13,14 +13,43 @@ the one exception, for testing only.
   so the stock lines below cannot loosen them.
 - `/root/.ssh/authorized_keys` is exactly `scripts/debug-ssh.pub` (`alnasl-debug-image`, ed25519). The private
   half lives on the PC that built it, as `~/.ssh/alnasl_debug`, and never in this repository or the image.
-- `/etc/alnasl/debug-ssh` is the flag `alnasl-firewall` reads: with it, tcp/22 is accepted on Ethernet and
-  Wi-Fi. The rule comes after the setup hotspot's wlan0 DROP, so phones on the hotspot still get nothing.
+- `/etc/alnasl/debug-ssh` is the flag `alnasl-firewall` reads: with it, tcp/22 is accepted on Ethernet (`-i e+`)
+  and Wi-Fi (`-i wlan+`), and (v7.7.3) on `tailscale0` while remote access is on. Until 7.7.2 the rule had no
+  interface at all (docker's bridges included). The rules come after the setup hotspot's wlan0 DROP, so phones on
+  the hotspot still get nothing.
+- (v7.7.3) In a debug image `alnasl-tailscale` runs `tailscale up --ssh=false`: tailscaled would otherwise answer
+  port 22 of the tailnet address itself (Tailscale SSH), and the tailnet's SSH ACL would decide instead of the
+  debug key. Every other image keeps Tailscale SSH (docs/remote-access.md).
 - `/etc/alnasl/image-release` gets `DEBUG_SSH=1`. `ALNASL_VERSION` stays a plain version (the updater parses
   it); the file name says the rest: copy it as `photon-alnasl-v7.4-spi-debugssh.img.xz` or similar.
 - `verify.sh` prints a loud DEBUG SSH IMAGE banner and checks the opposite of a normal build: sshd enabled, the
   effective sshd configuration (`sshd -T`), the exact key, 22 open for every role and not from the hotspot.
 
 Log in: `ssh -i ~/.ssh/alnasl_debug root@<the box's address>`.
+
+## A box that is not on your bench (v7.7.3)
+
+Over the tailnet: someone at the box presses Settings > Remote access > Start and the box shows a login link (QR and
+text). Whoever opens that link and logs in decides whose tailnet the box joins: no auth key is ever in an image.
+Once it shows Connected, `ssh -i ~/.ssh/alnasl_debug root@<its 100.x address>` reaches this image's sshd on
+`tailscale0`, provided the tailnet's access rules let your device reach the box on tcp/22 (Tailscale's default
+policy lets every device of a tailnet reach every other; a box shared to you from another tailnet follows that
+tailnet's rules).
+
+Getting the image onto the box means writing the card: there is no other way, by design. A debug image is never in
+the release index, and a box only installs signed images from it. Writing the card replaces everything on it,
+the data partition too: Alnasl's database, the Wi-Fi, the PIN, the role, remote access. The box starts as new.
+Best: a second card for the debug image, so the box's own card stays as it is and goes back in afterwards.
+
+Back to normal: the box's own card, a reflash with the normal image, or simply the next release. The nightly
+update installs the next version of the train into the other slot; sshd, the key and the flag go with the debug
+slot. A normal image of the SAME version is not installed (an update must be newer), so build the debug image of
+the version that is about to be followed. The debug slot stays on the card as the fallback until the update after
+that overwrites it.
+
+Without any reflash: every normal image since 7.5 has Tailscale SSH. Remote access > Start, and the login link
+opened and approved by the person who wants to get in makes the box that person's machine in their tailnet:
+`tailscale ssh root@<box>` then works with Tailscale's own checks, and Leave undoes all of it.
 
 ## Never ship it
 
@@ -32,6 +61,6 @@ and with it sshd, the key and the flag; the data partition never held any of the
 
 `build.ps1 -DebugSsh` maakt een testimage waarop je als root kunt inloggen met de debugsleutel, en alleen
 daarmee: geen wachtwoord, geen andere sleutel. Poort 22 staat open op Ethernet en Wi-Fi, niet op de
-setup-hotspot. Het image draagt `DEBUG_SSH=1` in `/etc/alnasl/image-release`. Inloggen doe je met
+setup-hotspot; via Tailscale ook, zolang externe toegang aan staat (dan antwoordt deze sshd op poort 22, niet Tailscale SSH). Het image draagt `DEBUG_SSH=1` in `/etc/alnasl/image-release`. Inloggen doe je met
 `ssh -i ~/.ssh/alnasl_debug root@<adres van de kast>`. Zo'n image lever je nooit uit: een `-Release`-build
 weigert de schakelaar, en assemble.sh en verify.sh weigeren hem ook.

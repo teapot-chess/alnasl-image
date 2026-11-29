@@ -1,0 +1,20 @@
+[Unit]
+Description=Alnasl: a line of memory a minute on the data partition (v7.7.3)
+Documentation=file:///usr/local/sbin/alnasl-memlog
+# /data is alnasl-data's (mounted by its script, so no RequiresMountsFor: there is no data.mount to require).
+# Without it the script says so once and ends: it never writes the log into the system slot.
+After=alnasl-data.service alnasl-lowmem.service local-fs.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/alnasl-memlog
+# It should outlive what it records: low priority for the CPU and the card, last in line for the OOM killer.
+Nice=19
+IOSchedulingClass=idle
+OOMScoreAdjust=-900
+MemoryMax=32M
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target

@@ -219,6 +219,23 @@ if command -v node >/dev/null; then node --check "$APPJS" && ok "node --check ap
 for js in touch.js statusline.js bg.js; do
   if command -v node >/dev/null; then node --check "$HERE/../kiosk/ext/$js" && ok "node --check $js" || bad "node --check $js"; fi
 done
+
+# --- alnasl-memlog (v7.7.3): boot line, samples, rotation at the cap, a stop line on TERM -----------------------------
+ML="$HERE/../overlay/usr/local/sbin/alnasl-memlog"
+bash -n "$ML" && ok "alnasl-memlog: bash -n" || bad "alnasl-memlog: bash -n"
+mkdir -p "$T/mem"
+printf 'MemTotal:  948000 kB\nMemFree:  40000 kB\nMemAvailable:  300000 kB\nShmem:  81920 kB\nSwapTotal:  474000 kB\nSwapFree:  350000 kB\n' > "$T/meminfo"
+ALNASL_MEMLOG_DIR="$T/mem" ALNASL_MEMLOG_MEMINFO="$T/meminfo" ALNASL_MEMLOG_COUNT=3 ALNASL_MEMLOG_EVERY=0 bash "$ML"
+check "$(grep -c ' boot ' "$T/mem/mem.log")/$(grep -c ' up ' "$T/mem/mem.log")" "1/3" "alnasl-memlog: one boot line, three samples"
+grep -q 'avail 292M free 39M shmem 80M swap 121/462M' "$T/mem/mem.log" && ok "alnasl-memlog: available, free, shmem, swap used/total in MB" || bad "alnasl-memlog line: $(tail -n 1 "$T/mem/mem.log")"
+ALNASL_MEMLOG_DIR="$T/mem" ALNASL_MEMLOG_MEMINFO="$T/meminfo" ALNASL_MEMLOG_COUNT=40 ALNASL_MEMLOG_EVERY=0 ALNASL_MEMLOG_MAX=2000 bash "$ML"
+[ -f "$T/mem/mem.log.1" ] && [ "$(stat -c %s "$T/mem/mem.log")" -lt 2400 ] && [ "$(stat -c %s "$T/mem/mem.log.1")" -lt 2400 ] \
+  && ok "alnasl-memlog: rotates at the cap, two files, neither much past it" || bad "alnasl-memlog rotation ($(ls -l "$T/mem" | tr '\n' ' '))"
+ALNASL_MEMLOG_DIR="$T/mem" ALNASL_MEMLOG_MEMINFO="$T/meminfo" ALNASL_MEMLOG_EVERY=30 bash "$ML" & mlp=$!
+for _ in $(seq 1 50); do grep -q ' up ' <(tail -n 1 "$T/mem/mem.log") && break; sleep 0.1; done
+kill -TERM $mlp; wait $mlp 2>/dev/null
+tail -n 1 "$T/mem/mem.log" | grep -q ' stopped (asked to' && ok "alnasl-memlog: a stop leaves a 'stopped' line (a boot without one ended unasked)" || bad "alnasl-memlog: no stopped line ($(tail -n 1 "$T/mem/mem.log"))"
+
 echo
 if [ $fails -eq 0 ]; then echo "all scripts checks passed"; else echo "$fails failed"; fi
 exit $((fails > 0))

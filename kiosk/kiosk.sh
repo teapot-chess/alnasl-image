@@ -70,6 +70,7 @@ DEVDRI=${KIOSK_DEVDRI:-/dev/dri}
 STATE=$RUN/state
 PING=$RUN/ping
 RELOADLOG=$RUN/reload.log
+case "${KIOSK_APP_HEALTH:-/}" in /healthz) ;; *) KIOSK_APP_HEALTH=/ ;; esac   # the watchdog's path: these two only
 
 export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/0}
 mkdir -p "$XDG_RUNTIME_DIR" && chmod 700 "$XDG_RUNTIME_DIR"
@@ -95,13 +96,26 @@ upt() { cut -d' ' -f1 /proc/uptime 2>/dev/null || echo '?'; }   # seconds since 
 
 # v7.5: CHROMIUM_FLAGS is the one browser of every single-screen box; the nunki screens (below) run one browser per
 # window, each with its own profile (CHROMIUM_COMMON plus its own two directories).
+# v7.7.3: what Chromium is told to leave alone. FEATURES_OFF is checked against the Chromium the Dockerfile installs
+# (each name must be in its binary, or the kiosk image does not build): a name Chromium does not know is silently
+# ignored, which is how a flag rots. Chromium 156 (bookworm) started its on-device model service on a Pi 3 and
+# probed Vulkan for it ("vkCreateInstance: Found no drivers", "Unexpected on_device_model service disconnect"):
+# the optimization guide, its model downloads and execution, and the web AI APIs nothing here uses. Plus the spare
+# renderer and the back-forward cache, which keep a renderer or a whole previous page in memory for a quicker next
+# page: a kiosk has one page, and a 1 GB box needs the memory more than the 200 ms.
+# --disk-cache-size 16 MB: the profile, the disk cache and (--disable-dev-shm-usage) Chromium's shared memory all
+# live in the container's /tmp, a 96 MB tmpfs on a 1 GB box (alnasl-kiosk); a cache sized for a PC has no place there.
+# FEATURES_OFF_OLD: names from earlier Chromium versions that 156 no longer has (kept for an older build; not checked).
+FEATURES_OFF="Translate,MediaRouter,AutofillServerCommunication,OptimizationHints,OptimizationTargetPrediction,OptimizationGuideModelExecution,OnDeviceModelBackgroundDownload,OnDeviceModelFetchPerformanceClassEveryStartup,AIPromptAPI,AISummarizationAPI,AIWriterAPI,AIRewriterAPI,AIProofreadingAPI,LanguageDetectionAPI,HistoryEmbeddings,LensOverlay,SpareRendererForSitePerProcess,BackForwardCache"
+FEATURES_OFF_OLD="DisableLoadExtensionCommandLineSwitch,PasswordLeakDetection"
 CHROMIUM_COMMON="--kiosk --no-sandbox \
  --disable-gpu --disable-dev-shm-usage --no-first-run --no-default-browser-check --noerrdialogs \
  --disable-infobars --disable-session-crashed-bubble --disable-translate \
  --load-extension=/opt/kiosk-ext \
  --check-for-update-interval=31536000 --overscroll-history-navigation=0 --touch-events=enabled \
  --password-store=basic --disable-pinch --autoplay-policy=no-user-gesture-required \
- --disable-save-password-bubble --disable-component-update --disable-sync --disable-background-networking  --num-raster-threads=4 --disable-features=Translate,MediaRouter,DisableLoadExtensionCommandLineSwitch,AutofillServerCommunication,PasswordLeakDetection  --force-device-scale-factor=$SCALE"
+ --disable-save-password-bubble --disable-component-update --disable-sync --disable-background-networking  --num-raster-threads=4 --disable-features=$FEATURES_OFF,$FEATURES_OFF_OLD \
+ --disk-cache-size=16777216 --force-device-scale-factor=$SCALE"
 CHROMIUM_FLAGS="--user-data-dir=$TMPD/chromium --disk-cache-dir=$TMPD/chromium-cache $CHROMIUM_COMMON"
 
 echo "kiosk: start at t=$(upt)s since boot, mode=$MODE"
@@ -292,7 +306,11 @@ if [ -z "${KIOSK_NO_WATCHDOG:-}" ]; then
       [ "$down" -eq 3 ] && echo "kiosk: the menu server did not answer for 30 s"
     fi
     # v7: the box's own app, whichever role it has (alnasl-kiosk passes its port).
-    if curl -fsS -o /dev/null --max-time 8 "http://localhost:${KIOSK_APP_PORT:-4040}/"; then
+    # v7.7.3: and the path that says it is up (KIOSK_APP_HEALTH): Alnasl's /healthz (200 while its endpoint serves
+    # and its database answers, 503 otherwise; no session, no log line). It used to be "/", the whole hall page,
+    # drawn for nobody every 10 s: 0.3-1.3 s of a Pi 3's time each, on the machine that keeps the clocks.
+    # Arkab, Polis and Nunki have no /healthz, so they keep "/".
+    if curl -fsS -o /dev/null --max-time 8 "http://localhost:${KIOSK_APP_PORT:-4040}${KIOSK_APP_HEALTH:-/}"; then
       if [ "$adown" -ge 3 ]; then
         if menu_open; then
           echo "kiosk: the app (port ${KIOSK_APP_PORT:-4040}) is back after $((adown * 10)) s; a menu page is open, so the browser is left alone"

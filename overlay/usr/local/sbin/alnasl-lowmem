@@ -62,7 +62,7 @@ sample() {
 (
   [ -f "$OUT" ] && mv -f "$OUT" "${OUT%.txt}-previous.txt" 2>/dev/null
   { echo "Alnasl memory record, first $(( SAMPLES * EVERY / 60 )) minutes of this boot (UTC; the clock may be wrong until there is a network)"
-    echo "$(( total_kb / 1024 )) MB of memory; $(grep -c '^/dev/zram' /proc/swaps 2>/dev/null || echo 0) zram swap device(s)"; } > "$OUT" 2>/dev/null
+    echo "$(( total_kb / 1024 )) MB of memory; $(grep -c '^/dev/zram' /proc/swaps 2>/dev/null) zram swap device(s)"; } > "$OUT" 2>/dev/null
   for i in $(seq 1 "$SAMPLES"); do
     sample >> "$OUT" 2>/dev/null
     sync "$OUT" 2>/dev/null || sync

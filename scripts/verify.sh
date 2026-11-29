@@ -171,8 +171,11 @@ fwrole() { # role -> both rulesets
 }
 fw=$(for r in alnasl arkab polis nunki; do fwrole $r; done)
 if [ $DBG = 1 ]; then
-  # v7.4 debug image: 22 for every role, on any interface but behind the hotspot's wlan0 DROP (checked with the hotspot below).
-  [ "$(echo "$fw" | grep -c -x -- '-A ALNASL-IN -p tcp --dport 22 -j ACCEPT')" = 8 ] && ok "firewall (DEBUG IMAGE): port 22 open for all four roles, IPv4 and IPv6" || bad "firewall (DEBUG IMAGE): port 22 rule missing or odd"
+  # v7.4 debug image: 22 for every role, behind the hotspot's wlan0 DROP (checked with the hotspot below).
+  # v7.7.3: by interface only: Ethernet (e+) and Wi-Fi (wlan+); tailscale0 only with remote access on (below).
+  [ "$(echo "$fw" | grep -c -x -- '-A ALNASL-IN -i e+ -p tcp --dport 22 -j ACCEPT')" = 8 ] && [ "$(echo "$fw" | grep -c -x -- '-A ALNASL-IN -i wlan+ -p tcp --dport 22 -j ACCEPT')" = 8 ] \
+    && [ "$(echo "$fw" | grep -c -- '--dport 22 ')" = 16 ] \
+    && ok "firewall (DEBUG IMAGE): port 22 for all four roles, IPv4 and IPv6, on Ethernet and Wi-Fi only" || bad "firewall (DEBUG IMAGE): port 22 rules missing or on another interface: $(echo "$fw" | grep -- '--dport 22 ' | sort -u | tr '\n' ' ')"
 else
   echo "$fw" | grep -q -E -- '--dport 22( |$)' && bad "firewall lets port 22 in" || ok "firewall: port 22 closed"
 fi
@@ -186,7 +189,10 @@ fwts() { # role -> both rulesets with the remote-access flag set
 }
 for rp in alnasl:4040 arkab:4050 polis:4061 nunki:4062; do
   r=${rp%%:*}; p=${rp#*:}; on=$(fwts $r)
-  [ "$(echo "$on" | grep -c -i tailscale)" = 2 ] && [ "$(echo "$on" | grep -c -x -- "-A ALNASL-IN -i tailscale0 -p tcp --dport $p -j ACCEPT")" = 2 ] \
+  # a debug image adds 22 on tailscale0 as well (its sshd answers the tailnet address; docs/debug-ssh.md)
+  nts=2; [ $DBG = 1 ] && nts=4
+  [ $DBG = 1 ] && { [ "$(echo "$on" | grep -c -x -- "-A ALNASL-IN -i tailscale0 -p tcp --dport 22 -j ACCEPT")" = 2 ] && ok "firewall, $r with remote access on (DEBUG IMAGE): 22 on tailscale0 too" || bad "firewall, $r (DEBUG IMAGE): no 22 on tailscale0 with remote access on"; }
+  [ "$(echo "$on" | grep -c -i tailscale)" = $nts ] && [ "$(echo "$on" | grep -c -x -- "-A ALNASL-IN -i tailscale0 -p tcp --dport $p -j ACCEPT")" = 2 ] \
     && ! echo "$on" | grep -q 41641 && [ "$(fwrole $r)" = "$(grep -v -- '-i tailscale0' <<<"$on")" ] \
     && ok "firewall, $r with remote access on: only tcp $p on tailscale0 (IPv4 + IPv6), nothing else changed" || bad "firewall, $r with remote access on: $(echo "$on" | grep -i -E 'tailscale|41641' | tr '\n' ' ')"
 done
@@ -211,6 +217,9 @@ file $R/usr/local/sbin/tailscaled | grep -q -E 'ARM aarch64|aarch64' && ok "tail
 grep -q -- '--ssh' $R/usr/local/sbin/alnasl-tailscale && grep -q -- '--netfilter-mode=off' $R/usr/local/sbin/alnasl-tailscale \
   && ! grep -q -i -E 'auth-?key|tskey' $R/usr/local/sbin/alnasl-tailscale $R/etc/systemd/system/alnasl-tailscale.service \
   && ok "alnasl-tailscale: Tailscale SSH, our own firewall, no auth key anywhere" || bad "alnasl-tailscale flags or an auth key"
+# v7.7.3: Tailscale SSH everywhere but in a debug image, where the image's own sshd answers 22 on the tailnet address.
+grep -q -F -x '  ssh_flag=--ssh' $R/usr/local/sbin/alnasl-tailscale && grep -q -F -x '  [ -e /etc/alnasl/debug-ssh ] && ssh_flag=--ssh=false' $R/usr/local/sbin/alnasl-tailscale \
+  && grep -q -F 'up "$ssh_flag"' $R/usr/local/sbin/alnasl-tailscale && ok "alnasl-tailscale: --ssh, and --ssh=false only with /etc/alnasl/debug-ssh" || bad "alnasl-tailscale: the ssh flag"
 ts=$(ls -A $R/var/lib/alnasl-tailscale 2>/dev/null; ls $R/usr/bin/tailscale* $R/usr/sbin/tailscale* $R/etc/systemd/system/tailscale* $R/usr/lib/systemd/system/tailscale* $B/tailscale* 2>/dev/null)
 [ -z "$ts" ] && ok "no Tailscale flag, state or key in the image; no other Tailscale unit" || bad "Tailscale pieces: $ts"
 grep -q 'alnasl-tailscale' $R/usr/local/sbin/alnasl-data && ok "alnasl-data keeps /var/lib/alnasl-tailscale on the data partition" || bad "alnasl-data has no /var/lib/alnasl-tailscale"
@@ -228,7 +237,7 @@ grep -q -E '"ssh"|s_ssh' $R/usr/local/share/alnasl-setup/www/app.js && bad "app.
 echo "== units"
 for u in alnasl-firewall alnasl-firstboot alnasl-wifi alnasl-kiosk-load alnasl-kiosk alnasl-setup docker containerd alnasl alnasl-update.path wpa_supplicant@wlan0 systemd-networkd systemd-resolved getty@tty2 getty@tty3 \
          alnasl-splash alnasl-splash-reboot alnasl-splash-poweroff alnasl-os-update.timer alnasl-reset-boot \
-         alnasl-data alnasl-slot-check alnasl-upgrade-boot alnasl-mode alnasl-pin alnasl-pin-sync.path alnasl-system-update-check.timer alnasl-bootdiag alnasl-lowmem; do
+         alnasl-data alnasl-slot-check alnasl-upgrade-boot alnasl-mode alnasl-pin alnasl-pin-sync.path alnasl-system-update-check.timer alnasl-bootdiag alnasl-lowmem alnasl-memlog; do
   s=$(chroot $R systemctl is-enabled $u 2>&1 | tail -1); [ "$s" = enabled ] && ok "$u enabled" || bad "$u: $s"
 done
 for u in getty@tty1 autovt@tty1; do
@@ -367,7 +376,7 @@ pyf=$(find $R/usr/local $R/etc/systemd $R/usr/share/alnasl -type f 2>/dev/null |
         [ "$(head -c 2 "$f" | tr -d '\0')" = '#!' ] && head -n 1 "$f" | grep -q -a python && echo "${f#$R}"
       done)
 [ -z "$pyf" ] && ok "no .py file and no python #! script in /usr/local, /etc/systemd, /usr/share/alnasl" || bad "python left: $(echo $pyf)"
-for s in alnasl-setup alnasl-kiosk alnasl-kiosk-load alnasl-firstboot alnasl-pin alnasl-wifi-setup alnasl-os-update alnasl-reset alnasl-data alnasl-mode alnasl-sound alnasl-firewall alnasl-cmdline-check alnasl-bootdiag alnasl-lowmem; do bash -n $R/usr/local/sbin/$s && ok "bash -n $s" || bad "bash -n $s"; done
+for s in alnasl-setup alnasl-kiosk alnasl-kiosk-load alnasl-firstboot alnasl-pin alnasl-wifi-setup alnasl-os-update alnasl-reset alnasl-data alnasl-mode alnasl-sound alnasl-firewall alnasl-cmdline-check alnasl-bootdiag alnasl-lowmem alnasl-memlog; do bash -n $R/usr/local/sbin/$s && ok "bash -n $s" || bad "bash -n $s"; done
 echo "       vconsole.conf: $(cat $R/etc/vconsole.conf 2>/dev/null)"
 for k in be-latin1 fr-latin9 nl us-acentos de-latin1-nodeadkeys us uk es it pt-latin1; do
   f=$(find $R/usr/share/keymaps $R/usr/lib/kbd $R/lib/kbd -name "$k.map*" 2>/dev/null | head -n 1); [ -n "$f" ] && ok "keymap $k" || bad "keymap $k missing"
@@ -532,6 +541,21 @@ grep -q zram $R/usr/local/sbin/alnasl-lowmem && grep -q alnasl-mem.txt $R/usr/lo
 for d in sshd sshd@ alnasl arkab polis nunki; do grep -q "^OOMScoreAdjust=-[89]00$" $R/etc/systemd/system/$d.service.d/alnasl-oom.conf 2>/dev/null && ok "$d: OOMScoreAdjust" || bad "$d: no OOMScoreAdjust drop-in"; done
 grep -q -- "--oom-score-adj 900" $R/usr/local/sbin/alnasl-kiosk && grep -q /run/alnasl-lowmem/small $R/usr/local/sbin/alnasl-kiosk-load && ok "kiosk: little memory waits for the app, Chromium is the OOM pick" || bad "kiosk low-memory path"
 ls $R/usr/lib/modules/*/kernel/drivers/block/zram/zram.ko* >/dev/null 2>&1 && ok "zram module in the image" || bad "no zram module"
+# v7.7.3: a line of memory a minute on /data, bounded; the diagnostics read it, and the voltage sensor is loaded.
+ML=$R/usr/local/sbin/alnasl-memlog
+grep -q '^DIR=${ALNASL_MEMLOG_DIR:-/data/alnasl-mem}$' $ML && grep -q '^MAX=${ALNASL_MEMLOG_MAX:-524288}$' $ML && grep -q 'mountpoint -q /data' $ML && ! grep -v '^[[:space:]]*#' $ML | grep -q -E '(^|[^a-z])sync( |$)' \
+  && grep -q '^ExecStart=/usr/local/sbin/alnasl-memlog$' $R/etc/systemd/system/alnasl-memlog.service && grep -q '^After=alnasl-data.service' $R/etc/systemd/system/alnasl-memlog.service \
+  && ok "alnasl-memlog: /data/alnasl-mem, 512 KB per file (two files), only once /data is mounted, no sync of its own" || bad "alnasl-memlog wiring"
+grep -q '/data/alnasl-mem/mem.log' $SRC/diag.ex && grep -q 'alnasl-memlog.service' $SRC/diag.ex && ok "diagnostics read the memory log and list alnasl-memlog" || bad "diag.ex does not read the memory log"
+ls $R/usr/lib/modules/*/kernel/drivers/hwmon/raspberrypi-hwmon.ko* >/dev/null 2>&1 && grep -q '^raspberrypi-hwmon$' $R/etc/modules-load.d/alnasl.conf && ok "raspberrypi-hwmon (under-voltage) in the image and loaded at boot" || bad "raspberrypi-hwmon module or its modules-load line"
+# v7.7.3: the kiosk watchdog asks Alnasl's /healthz, not the hall page.
+grep -q 'app_health=/healthz' $R/usr/local/sbin/alnasl-kiosk && grep -q 'KIOSK_APP_HEALTH="$app_health"' $R/usr/local/sbin/alnasl-kiosk && ok "alnasl-kiosk: the watchdog asks Alnasl's /healthz" || bad "alnasl-kiosk: no KIOSK_APP_HEALTH"
+if [ -n "${dk:-}" ]; then
+  grep -q 'KIOSK_APP_HEALTH:-/}"; then' <<<"$dk" && grep -q 'OptimizationGuideModelExecution' <<<"$dk" && grep -q -- '--disk-cache-size=' <<<"$dk" \
+    && ok "kiosk image's kiosk.sh: watchdog path, Chromium's model features off, a small disk cache" || bad "kiosk image's kiosk.sh is not the 7.7.3 one (rebuild it)"
+  dshm=$(docker run --rm --platform linux/arm64 --entrypoint sh alnasl-kiosk:latest -c 'ls /etc/chromium.d; grep -c GenAILocalFoundationalModelSettings /etc/chromium/policies/managed/alnasl-kiosk.json' 2>/dev/null)
+  ! grep -q -x 'dev-shm' <<<"$dshm" && grep -q -x 1 <<<"$dshm" && ok "kiosk image: no /etc/chromium.d/dev-shm, GenAI model download off by policy" || bad "kiosk image: dev-shm snippet or GenAI policy ($(tr '\n' ' ' <<<"$dshm"))"
+fi
 for st in firstboot-1 firstboot-2 firstboot-3; do
   [ "$(awk -v k="\"$st\": {" 'index($0, k) {f=1} f && /"bar"/ {gsub(/[ ,]/, ""); print; exit}' $R/usr/share/alnasl/splash/messages.json)" = '"bar":true' ] && ok "messages.json: $st has the progress bar (one bar for the whole first boot)" || bad "messages.json: $st has no progress bar"
 done
@@ -1105,7 +1129,7 @@ for r in alnasl arkab polis nunki; do
   [ -n "$a" ] && [ "$a" -lt "${b:-999}" ] && [ "$(grep -c -- '-i wlan0 -j DROP' <<<"$on")" = 2 ] && ok "firewall, $r, hotspot: the phones get nothing else (wlan0 DROP before the role's rules, IPv6 too)" || bad "firewall, $r: hotspot DROP missing or late"
   [ "$(grep -c -- '^-A ALNASL-IN -j DROP$' <<<"$on")" = 2 ] && [ "$(grep -c '^$' <<<"$on")" = 0 ] || bad "firewall, $r, hotspot: no final DROP or blank lines"
   if [ $DBG = 1 ]; then
-    c=$(grep -n -- '--dport 22 -j ACCEPT' <<<"$v4" | cut -d: -f1)
+    c=$(grep -n -- '--dport 22 -j ACCEPT' <<<"$v4" | head -n 1 | cut -d: -f1)
     [ -n "$c" ] && [ "$a" -lt "$c" ] && ok "firewall, $r, hotspot (DEBUG IMAGE): 22 only after the wlan0 DROP, so not for the hotspot's phones" || bad "firewall, $r: debug 22 reachable from the hotspot"
   fi
 done

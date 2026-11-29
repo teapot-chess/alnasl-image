@@ -30,5 +30,6 @@
   "BackgroundModeEnabled": false,
   "PaymentMethodQueryEnabled": false,
   "MediaRouterEnabled": false,
-  "PrintingEnabled": false
+  "PrintingEnabled": false,
+  "GenAILocalFoundationalModelSettings": 1
 }

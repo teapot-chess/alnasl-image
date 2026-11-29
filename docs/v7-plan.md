@@ -115,3 +115,18 @@ Off by default; how it works and what was never tried on a real panel: `docs/spi
 ## Open, outside this image
 - Polis: no raster drivers, so a printer that does not take PDF does not print. Every role has an access PIN
   since universal-pin (alnasl-pin). Nunki: needs a real Pi to hear HDMI and the jack. Neither repo is changed by v7.
+7.7.3 (apps as in versions.json at the build; the image itself changes): a Pi 3 whose HDMI screen went while remote
+browsers kept working sent diagnostics without one memory figure. The diagnostics now have a "Memory, power and
+crashes" section: free, /proc/meminfo, swap and zram, the largest programs, every Chromium process by type, memory
+per service and per container, the kiosk's /tmp, the OOM killer this boot and the previous one, the supply voltage
+(raspberrypi-hwmon is loaded at boot now) and throttling, Chromium's own complaints, the kiosk's browser restarts
+and container ends, how the previous boot ended (shut down, or not), its kernel log, the X log and the memory log.
+`alnasl-memlog` writes that memory log: a line a minute on every board, `/data/alnasl-mem/mem.log`, two files of
+512 KB at most, no sync of its own, a `stopped` line when it is stopped (a boot that ends without one ended
+unasked). The kiosk watchdog asks Alnasl's `/healthz` instead of drawing the hall page every 10 s. Chromium 156's
+optimization guide, on-device model service and web AI APIs are switched off (each feature name is checked against
+the Chromium the kiosk image installs; the build stops on an unknown one), and so are the spare renderer and the
+back-forward cache; its disk cache is 16 MB; the GenAI model download is off by policy; Debian's broken
+`/etc/chromium.d/dev-shm` test ("[: 473698304: unexpected operator") is gone. Debug SSH images: port 22 on Ethernet
+and Wi-Fi only (no longer any interface), on tailscale0 while remote access is on, where their own sshd answers
+instead of Tailscale SSH (docs/debug-ssh.md).
