@@ -37,8 +37,13 @@ ts_hostname() {
 up_bg() { # extra flags for tailscale up
   mkdir -p "$RUN"
   pkill -f "^$TS up " 2>/dev/null   # one still waiting for a login that never came
+  # v7.7.3: a DEBUG SSH image (docs/debug-ssh.md) leaves port 22 of the tailnet address to its own sshd and the
+  # debug key: Tailscale SSH would answer it first (tailscaled takes 22 on that address itself), and then the
+  # tailnet's SSH ACL decides, not the key. Every other image: Tailscale SSH, as since 7.5.
+  ssh_flag=--ssh
+  [ -e /etc/alnasl/debug-ssh ] && ssh_flag=--ssh=false
   # timeout 0: it waits for the login as long as the URL is good; the menu offers a new one.
-  setsid "$TS" up --ssh --hostname="$(ts_hostname)" --netfilter-mode=off --accept-dns=false --accept-routes=false \
+  setsid "$TS" up "$ssh_flag" --hostname="$(ts_hostname)" --netfilter-mode=off --accept-dns=false --accept-routes=false \
     --timeout=0 "$@" > "$RUN/up.log" 2>&1 < /dev/null &
   log "tailscale up started (login is interactive; no key)"
 }

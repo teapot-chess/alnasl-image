@@ -23,4 +23,15 @@ COPY policies.json /etc/chromium/policies/managed/alnasl-kiosk.json
 COPY kiosk.sh /kiosk.sh
 COPY kiosk-res.sh /usr/local/bin/kiosk-res
 RUN chmod 0755 /kiosk.sh /usr/local/bin/kiosk-res && chmod 0644 /etc/chromium/policies/managed/alnasl-kiosk.json && grep -q -a '/etc/chromium/policies' /usr/lib/chromium/chromium && echo 'policy path is known to this Chromium build'
+# v7.7.3: Debian's /etc/chromium.d/dev-shm runs `[ $(findmnt ... -T /dev/shm) -lt 3.8 GB ]`. In this container
+# /dev/shm is mounted twice (the host's /dev, and --ipc host), findmnt prints two numbers, and the test dies with
+# "/usr/bin/chromium: 9: [: 473698304: unexpected operator" at every start. All it would add is
+# --disable-dev-shm-usage, which kiosk.sh passes itself. Gone, and the message with it.
+RUN rm -f /etc/chromium.d/dev-shm && test ! -e /etc/chromium.d/dev-shm
+# v7.7.3: every feature kiosk.sh switches off (FEATURES_OFF) must exist in THIS Chromium: a name it does not know is
+# ignored without a word. Chromium keeps a feature's name as a string, "Name" or (newer BASE_FEATURE) "kName".
+RUN set -e; f=$(sed -n 's/^FEATURES_OFF="\([A-Za-z0-9,]*\)"$/\1/p' /kiosk.sh); [ -n "$f" ]; \
+    for n in $(echo "$f" | tr ',' ' '); do \
+      LC_ALL=C grep -a -q -P "\x00k?$n\x00" /usr/lib/chromium/chromium || { echo "Chromium $(dpkg-query -W -f '${Version}' chromium) has no feature $n"; exit 1; }; \
+    done; echo "Chromium $(dpkg-query -W -f '${Version}' chromium): all $(echo "$f" | tr ',' '\n' | wc -l) FEATURES_OFF names known"
 ENTRYPOINT ["/kiosk.sh"]

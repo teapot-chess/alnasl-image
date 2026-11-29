@@ -1813,7 +1813,7 @@ defmodule AlnaslSetup.ServerTest do
     test "/api/diag and /api/diag/journals shapes" do
       d = json("/api/diag")
       assert length(d["checks"]) == 6 and is_binary(d["verdict"])
-      assert Enum.map(d["sections"], & &1["id"]) == ~w(wifi network role services kiosk updates)
+      assert Enum.map(d["sections"], & &1["id"]) == ~w(wifi network role services kiosk memory updates)
       assert d["sections"] |> Enum.find(&(&1["id"] == "kiosk")) |> Map.get("text") =~ "browser heartbeat: never"
       j = json("/api/diag/journals")
       assert length(j["journals"]) == 25

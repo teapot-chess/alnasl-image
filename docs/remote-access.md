@@ -62,6 +62,8 @@ relays, which is slower but needs no hole in anything.
   browser for root (the default `check` action). Anyone you share the machine with, or add to your tailnet with a
   permissive ACL, can be root on the box. That is the honest trade-off: the box is exactly as safe as your
   Tailscale account (use two-factor) and your ACL.
+  The one exception is a DEBUG SSH image (docs/debug-ssh.md, never shipped): there `tailscale up --ssh=false`, and
+  its own sshd with the debug key answers port 22 on `tailscale0` instead.
 - The setup app (4041), the boot screen and the kiosk listen on loopback and stay there.
 
 Not done, on purpose: no subnet routing, no exit node, no DNS from the tailnet (`--accept-dns=false`), no routes

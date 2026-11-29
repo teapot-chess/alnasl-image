@@ -115,3 +115,22 @@ Off by default; how it works and what was never tried on a real panel: `docs/spi
 ## Open, outside this image
 - Polis: no raster drivers, so a printer that does not take PDF does not print. Every role has an access PIN
   since universal-pin (alnasl-pin). Nunki: needs a real Pi to hear HDMI and the jack. Neither repo is changed by v7.
+7.7.3: Alnasl 0.26.4, Arkab 0.7.7 (Polis 0.7.0, Nunki 0.9.1 unchanged); the image itself changes too. A Pi 3 whose HDMI screen went while remote
+browsers kept working sent diagnostics without one memory figure. The diagnostics now have a "Memory, power and
+crashes" section: free, /proc/meminfo, swap and zram, the largest programs, every Chromium process by type, memory
+per service and per container, the kiosk's /tmp, the OOM killer this boot and the previous one, the supply voltage
+(raspberrypi-hwmon is loaded at boot now) and throttling, Chromium's own complaints, the kiosk's browser restarts
+and container ends, how the previous boot ended (shut down, or not), its kernel log, the X log and the memory log.
+`alnasl-memlog` writes that memory log: a line a minute on every board, `/data/alnasl-mem/mem.log`, two files of
+512 KB at most, no sync of its own, a `stopped` line when it is stopped (a boot that ends without one ended
+unasked). The kiosk watchdog asks Alnasl's `/healthz` instead of drawing the hall page every 10 s. Chromium 156's
+optimization guide, on-device model service and web AI APIs are switched off (each feature name is checked against
+the Chromium the kiosk image installs; the build stops on an unknown one), and so are the spare renderer and the
+back-forward cache; its disk cache is 16 MB; the GenAI model download is off by policy; Debian's broken
+`/etc/chromium.d/dev-shm` test ("[: 473698304: unexpected operator") is gone. Debug SSH images: port 22 on Ethernet
+and Wi-Fi only (no longer any interface), on tailscale0 while remote access is on, where their own sshd answers
+instead of Tailscale SSH (docs/debug-ssh.md).
+The apps: Alnasl 0.26.3/0.26.4 keep the clock in step (no ten-second lag and burst), count a running clock down in
+the browser, answer the watchdog's plain `curl` of `/` in one line, and stop treating UTC as the hall's place;
+Arkab 0.7.7 no longer re-reads a DGT board's whole memory (three silent seconds on the loop) at every 0x7C mark.
+No image impact beyond what is listed above.

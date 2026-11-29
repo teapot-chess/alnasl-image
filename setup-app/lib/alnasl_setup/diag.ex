@@ -56,7 +56,8 @@ defmodule AlnaslSetup.Diag do
                    ~w(alnasl-mode.service alnasl-update.path arkab.service arkab-update.path
                       polis.service polis-update.path cups.service nunki.service nunki-update.path
                       alnasl-sound.service containerd.service alnasl-kiosk-load.service alnasl-slot-check.service
-                      alnasl-hotspot.service alnasl-hotspot-ap.service alnasl-hotspot-dns.service alnasl-portal.service)
+                      alnasl-hotspot.service alnasl-hotspot-ap.service alnasl-hotspot-dns.service alnasl-portal.service
+                      alnasl-lowmem.service alnasl-memlog.service alnasl-tailscale.service)
   # the role as chosen (data partition; v6 wrote master/slave)
   @role_file "/var/lib/alnasl-setup/mode"
   # what alnasl-mode made of it this boot
@@ -559,6 +560,215 @@ defmodule AlnaslSetup.Diag do
     |> Enum.join("\n\n")
   end
 
+  # ------------------------------------------------------------------------------------- memory --
+  # v7.7.3: a Pi 3's screen "crashed" and the diagnostics had not one memory figure. Memory, swap/zram, who holds
+  # it, the OOM killer, the supply voltage, Chromium's own complaints, how the previous boot ended, and the box's
+  # minute-by-minute memory log (alnasl-memlog). Sizes and command names only: no process arguments, except the
+  # --type of a Chromium process (renderer, gpu-process, ...), which is all that is taken from its command line.
+
+  @memlog "/data/alnasl-mem/mem.log"
+  @memory_units ~w(alnasl.service arkab.service polis.service nunki.service alnasl-kiosk.service alnasl-setup.service
+                   docker.service containerd.service alnasl-memlog.service)
+  @oom_rx "out of memory|oom-kill|oom_reaper|invoked oom-killer|killed process|page allocation failure"
+  @power_rx "under-?voltage|voltage normali[sz]ed|throttl"
+  @chromium_rx "crash|renderer|aw, snap|sigsegv|sigbus|sigkill|sigabrt|out of memory|oom|on_device_model|gpu process|gpu_process|shared memory|no space left|bus error|vkcreateinstance"
+  @kiosk_events_rx "kiosk: (restarting the browser|browser restart wanted|container ended|the app .* did not answer|the menu server did not answer|little memory)"
+  @clean_end_rx "Journal stopped|Received SIGTERM from PID 1|Reached target .*(Shutdown|Power-Off|Power Off|Reboot|Halt)|systemd-shutdown|reboot: (Restarting|Power down)|Stopping .*alnasl-memlog|asked to: shutdown"
+
+  def memory_text do
+    klog = kernel_log()
+
+    {_rc, prev_k} = runo(["journalctl", "-k", "-b", "-1", "--no-pager", "-o", "short-iso", "-n", "5000"], 25)
+    {_rc, prev_tail} = runo(["journalctl", "-b", "-1", "--no-pager", "-o", "short-iso", "-n", "25"], 20)
+
+    {_rc, kiosk_now} =
+      runo(["journalctl", "-u", "alnasl-kiosk.service", "-b", "--no-pager", "-o", "short-iso", "-n", "3000"], 20)
+
+    {_rc, kiosk_prev} =
+      runo(["journalctl", "-u", "alnasl-kiosk.service", "-b", "-1", "--no-pager", "-o", "short-iso", "-n", "3000"], 20)
+
+    [
+      block(["free", "-m"], 15, 6, false),
+      "/proc/meminfo:\n  " <> lines_or(read("/proc/meminfo") |> splitlines() |> Enum.take(60), "(unreadable)"),
+      "swap devices (/proc/swaps):\n  " <>
+        lines_or(read("/proc/swaps") |> splitlines(), "(none)") <>
+        "\nswappiness #{or_text(strip(read("/proc/sys/vm/swappiness")), "?")}, zram0 mm_stat: " <>
+        or_text(strip(read("/sys/block/zram0/mm_stat")), "(no zram0)") <>
+        " (bytes: original, compressed, in memory, limit, max used, same pages, compacted, huge)",
+      block(["zramctl"], 15, 6, false),
+      "memory pressure (PSI): " <>
+        or_text(
+          read("/proc/pressure/memory") |> splitlines() |> Enum.join(" | "),
+          "not available (this kernel has PSI off unless psi=1 is on its command line)"
+        ),
+      block(["ps", "-eo", "pid,rss,vsz,comm", "--sort=-rss"], 15, 25, false),
+      chromium_processes(),
+      "memory per service (systemd, bytes; [not set] = not running):\n  " <> Enum.join(unit_memory(), "\n  "),
+      block(
+        ["docker", "stats", "--no-stream", "--format", "{{.Name}}  mem {{.MemUsage}}  cpu {{.CPUPerc}}"],
+        30,
+        10,
+        false
+      ),
+      block(["docker", "exec", "alnasl-kiosk", "df", "-k", "/tmp", "/dev/shm"], 15, 6, false),
+      "OOM killer, this boot:\n  " <> lines_or(grep_lines(klog, @oom_rx, 20), "none"),
+      "OOM killer, previous boot:\n  " <> lines_or(grep_lines(prev_k, @oom_rx, 20), "none"),
+      power_text(klog, prev_k),
+      "Chromium's own complaints (crashes, renderers, shared memory), this boot:\n  " <>
+        lines_or(grep_lines(kiosk_now, @chromium_rx, 20), "none"),
+      "the same, previous boot:\n  " <> lines_or(grep_lines(kiosk_prev, @chromium_rx, 20), "none"),
+      "browser restarts and container ends (why the screen went), this boot:\n  " <>
+        lines_or(grep_lines(kiosk_now, @kiosk_events_rx, 20), "none"),
+      "the same, previous boot:\n  " <> lines_or(grep_lines(kiosk_prev, @kiosk_events_rx, 20), "none"),
+      "how the previous boot ended: " <>
+        previous_end(prev_tail) <>
+        "\n  " <> lines_or(prev_tail |> splitlines() |> Enum.take(-25), "(no previous boot in the journal)"),
+      "kernel log of the previous boot, last 40 lines:\n  " <>
+        lines_or(prev_k |> splitlines() |> Enum.take(-40), "(no previous boot in the journal)"),
+      "journal: " <>
+        if(Sys.dir?("/var/log/journal"),
+          do: "persistent (/var/log/journal, on the data partition): earlier boots are kept",
+          else: "NOT persistent (no /var/log/journal): only this boot is known"
+        ),
+      block(["docker", "exec", "alnasl-kiosk", "tail", "-n", "40", "/var/log/Xorg.0.log"], 15, 40),
+      memlog_text(),
+      "first 20 minutes on a small board (alnasl-lowmem, /boot/efi/alnasl-mem.txt), last lines:\n  " <>
+        lines_or(
+          read(@boot_efi <> "/alnasl-mem.txt") |> splitlines() |> Enum.take(-8),
+          "(none: not a small board, or no record)"
+        ) <>
+        "\nthe boot before (alnasl-mem-previous.txt), last lines:\n  " <>
+        lines_or(read(@boot_efi <> "/alnasl-mem-previous.txt") |> splitlines() |> Enum.take(-8), "(none)"),
+      "alnasl-lowmem, this boot:\n  " <>
+        lines_or(
+          splitlines(
+            elem(
+              runo(["journalctl", "-b", "-u", "alnasl-lowmem.service", "--no-pager", "-o", "cat", "-n", "10"], 15),
+              1
+            )
+          ),
+          "(nothing)"
+        )
+    ]
+    |> Enum.join("\n\n")
+  end
+
+  @doc "Every Chromium process: pid, RSS and its --type (the browser itself has none). Nothing else of its arguments."
+  def chromium_processes do
+    {_rc, out} = runo(["ps", "-C", "chromium", "-o", "pid=,rss=,args="], 15)
+
+    rows =
+      for l <- splitlines(out), [pid, rss | rest] <- [String.split(strip(l), ~r/\s+/, parts: 3)], rss =~ ~r/^\d+$/ do
+        type =
+          case Regex.run(~r/--type=([a-z0-9-]+)/, Enum.join(rest)) do
+            [_, t] -> t
+            _ -> "browser"
+          end
+
+        {pid, String.to_integer(rss), type}
+      end
+
+    total = rows |> Enum.map(&elem(&1, 1)) |> Enum.sum()
+
+    "Chromium processes: #{length(rows)}, #{div(total, 1024)} MB resident together:\n  " <>
+      lines_or(for({pid, rss, type} <- rows, do: "#{pid}  #{div(rss, 1024)} MB  #{type}"), "none running")
+  end
+
+  defp unit_memory do
+    for u <- @memory_units do
+      {_rc, o} =
+        runo([
+          "systemctl",
+          "show",
+          "-p",
+          "MemoryCurrent",
+          "-p",
+          "MemoryPeak",
+          "-p",
+          "NRestarts",
+          "-p",
+          "ActiveState",
+          u
+        ])
+
+      d = kv(o)
+
+      String.pad_trailing(u, 26) <>
+        " now #{Map.get(d, "MemoryCurrent", "?")}, peak #{Map.get(d, "MemoryPeak", "?")}, #{Map.get(d, "ActiveState", "?")}, restarts #{Map.get(d, "NRestarts", "?")}"
+    end
+  end
+
+  defp power_text(klog, prev_k) do
+    volt =
+      for d <- glob("/sys/class/hwmon/hwmon*"), strip(read(d <> "/name")) == "rpi_volt" do
+        case strip(read(d <> "/in0_lcrit_alarm")) do
+          "0" -> "supply voltage: fine right now (rpi_volt in0_lcrit_alarm 0)"
+          "1" -> "supply voltage: TOO LOW right now (rpi_volt in0_lcrit_alarm 1): a weak power supply or cable"
+          v -> "supply voltage: rpi_volt in0_lcrit_alarm #{inspect(v)}"
+        end
+      end
+
+    throttled = strip(read("/sys/devices/platform/soc/soc:firmware/get_throttled"))
+    temp = strip(read("/sys/class/thermal/thermal_zone0/temp"))
+    cur = strip(read("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq"))
+    max = strip(read("/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq"))
+
+    temp_text =
+      case Integer.parse(temp) do
+        {t, _} -> "#{div(t, 1000)}.#{div(rem(t, 1000), 100)} C"
+        :error -> "?"
+      end
+
+    Enum.join(
+      [
+        "power and heat:",
+        "  " <> lines_or(volt, "supply voltage: no rpi_volt sensor (raspberrypi-hwmon not loaded)"),
+        "  firmware throttle flags (get_throttled): " <> or_text(throttled, "(not offered by this kernel)"),
+        "  CPU temperature #{temp_text}, clock #{or_text(cur, "?")} of #{or_text(max, "?")} kHz",
+        "  kernel, this boot:     " <> lines_or(grep_lines(klog, @power_rx, 10), "nothing about voltage or throttling"),
+        "  kernel, previous boot: " <>
+          lines_or(grep_lines(prev_k, @power_rx, 10), "nothing about voltage or throttling")
+      ],
+      "\n"
+    )
+  end
+
+  @doc "A guess at how a boot ended, from its last journal lines. Only a guess: the very last lines may never reach the card."
+  def previous_end(tail) do
+    cond do
+      String.trim(tail) == "" or
+          tail =~ ~r/no persistent journal|specifies no boot|data from the specified boot .* not available/i ->
+        "unknown (no previous boot in the journal)"
+
+      Regex.match?(Regex.compile!(@clean_end_rx, "i"), tail) ->
+        "shut down or restarted on purpose (the lines below say by what)"
+
+      true ->
+        "WITHOUT a shutdown: power lost or pulled, a freeze, or the hardware watchdog (no stop in its last lines)"
+    end
+  end
+
+  @doc "The memory log (alnasl-memlog): the last lines before this boot, and this boot's last lines."
+  def memlog_text do
+    lines = splitlines(read(@memlog <> ".1")) ++ splitlines(read(@memlog))
+
+    if lines == [] do
+      "memory log (#{@memlog}): (empty: alnasl-memlog has not written yet, or /data is missing)"
+    else
+      boot_at = lines |> Enum.with_index() |> Enum.filter(fn {l, _} -> l =~ ~r/^\S+ boot / end) |> List.last()
+
+      {before, now} =
+        case boot_at do
+          {_, i} -> Enum.split(lines, i)
+          nil -> {[], lines}
+        end
+
+      "memory log (#{@memlog}, a line a minute), the last lines before this boot:\n  " <>
+        lines_or(Enum.take(before, -15), "(none)") <>
+        "\nthis boot, last lines:\n  " <> lines_or(Enum.take(now, -45), "(none)")
+    end
+  end
+
   def journals do
     res =
       for {unit, extra} <- @journal_units do
@@ -699,6 +909,7 @@ defmodule AlnaslSetup.Diag do
         %{"id" => "role", "title" => "Role (what this box is)", "text" => role_text()},
         %{"id" => "services", "title" => "Services", "text" => services_text()},
         %{"id" => "kiosk", "title" => "Screen and kiosk", "text" => kiosk_text(extra)},
+        %{"id" => "memory", "title" => "Memory, power and crashes", "text" => memory_text()},
         %{"id" => "updates", "title" => "OS and system updates", "text" => updates_text()}
       ]
       |> Enum.map(&Map.update!(&1, "text", fn t -> redact(t) end))

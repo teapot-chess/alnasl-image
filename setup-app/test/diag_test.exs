@@ -28,7 +28,9 @@ defmodule AlnaslSetup.DiagTest do
                  /boot/efi/alnasl/grubenv /run/alnasl-data/state /var/lib/alnasl-setup/mode
                  /run/alnasl-mode/role /run/alnasl-mode/mode /etc/alnasl/role-applied /run/alnasl-kiosk/state
                  /sys/class/graphics/fb0/virtual_size /sys/class/graphics/fb0/modes /sys/class/tty/tty0/active
-                 /etc/alnasl/kiosk.conf /etc/alnasl/keyboard.conf /run/alnasl-kiosk/reload.log)
+                 /etc/alnasl/kiosk.conf /etc/alnasl/keyboard.conf /run/alnasl-kiosk/reload.log
+                 /proc/meminfo /proc/swaps /proc/pressure/memory /data/alnasl-mem/mem.log /data/alnasl-mem/mem.log.1
+                 /boot/efi/alnasl-mem.txt /boot/efi/alnasl-mem-previous.txt)
 
   setup do
     Box.root!()
@@ -95,7 +97,7 @@ defmodule AlnaslSetup.DiagTest do
       :ok
     end
 
-    test "no secret anywhere, SSIDs kept, six sections, known check ids" do
+    test "no secret anywhere, SSIDs kept, seven sections, known check ids" do
       summ = Wifi.summary()
       info = Diag.collect(summ, "last scan\n" <> @blob, %{"ping" => "x"})
       jl = Diag.journals()
@@ -106,7 +108,7 @@ defmodule AlnaslSetup.DiagTest do
       assert Enum.all?(jl, &(leaked(&1["text"]) == []))
 
       assert MapSet.new(info["sections"], & &1["id"]) ==
-               MapSet.new(~w(wifi network role services kiosk updates))
+               MapSet.new(~w(wifi network role services kiosk memory updates))
 
       assert Enum.all?(info["checks"], &(&1["id"] in ~w(driver hardware firmware interface link supplicant)))
       assert info["generated"] =~ ~r/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d [+-]\d{4}$/
@@ -351,6 +353,55 @@ defmodule AlnaslSetup.DiagTest do
       assert_received {:argv, argv}
       assert "-p" in argv
       assert Diag.recent_logs("bogus")["level"] == "normal"
+    end
+  end
+
+  describe "the memory section (v7.7.3)" do
+    test "how the previous boot ended, guessed from its last lines" do
+      assert Diag.previous_end("") =~ "unknown"
+
+      assert Diag.previous_end("Specifying boot ID or boot offset has no effect, no persistent journal was found.") =~
+               "unknown"
+
+      assert Diag.previous_end("x systemd[1]: Reached target System Reboot.\ny systemd-journald[200]: Journal stopped") =~
+               "on purpose"
+
+      assert Diag.previous_end("x alnasl[828]: GET /\ny alnasl[828]: Sent 200 in 400ms") =~ "WITHOUT a shutdown"
+    end
+
+    test "the memory log: the lines before this boot and this boot's own" do
+      Box.put(
+        "/data/alnasl-mem/mem.log.1",
+        "2026-11-29T15:00:00Z boot aaaa 7.7.3 905M memory, 1 zram swap\n2026-11-29T16:59:00Z up 7000s avail 12M\n"
+      )
+
+      Box.put(
+        "/data/alnasl-mem/mem.log",
+        "2026-11-29T17:00:00Z up 7060s avail 9M\n2026-11-29T17:41:00Z boot bbbb 7.7.3 905M memory, 1 zram swap\n2026-11-29T17:42:00Z up 60s avail 500M\n"
+      )
+
+      t = Diag.memlog_text()
+      [before, now] = String.split(t, "this boot, last lines:")
+      assert before =~ "avail 9M" and before =~ "boot aaaa"
+      refute before =~ "boot bbbb"
+      assert now =~ "boot bbbb" and now =~ "avail 500M"
+    end
+
+    test "Chromium processes: the --type and nothing else of the command line" do
+      Box.runner!(fn
+        ["ps", "-C", "chromium" | _] ->
+          {0,
+           "  55 204800 /usr/lib/chromium/chromium --kiosk --user-data-dir=/tmp/chromium http://localhost:4041/boot\n" <>
+             "  90 102400 /usr/lib/chromium/chromium --type=renderer --secret-ish=abc\n"}
+
+        _ ->
+          {0, ""}
+      end)
+
+      t = Diag.chromium_processes()
+      assert t =~ "Chromium processes: 2, 300 MB"
+      assert t =~ "55  200 MB  browser" and t =~ "90  100 MB  renderer"
+      refute t =~ "secret-ish" or t =~ "user-data-dir" or t =~ "4041"
     end
   end
 end
