@@ -1,0 +1,12 @@
+[Unit]
+Description=Alnasl settings and first-run wizard: the door (127.0.0.1:4041 only)
+# v7.7.4: systemd holds the port, so alnasl-setup.service can stop after 5 idle minutes and a request starts
+# it again. A request that arrives while it starts waits in the queue; nothing is refused.
+
+[Socket]
+# Loopback only, as before. Nothing else may ever be added here.
+ListenStream=127.0.0.1:4041
+Backlog=64
+
+[Install]
+WantedBy=sockets.target

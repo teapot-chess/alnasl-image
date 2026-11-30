@@ -10,9 +10,18 @@ defmodule AlnaslSetup.Server.State do
 
   When this process is not running (the hotspot daemon calls the Wi-Fi functions in another program),
   reads give the default and writes do nothing, like a fresh Python module would.
+
+  v7.7.4: the server stops when idle (`AlnaslSetup.Server.Idle`). The few values a later run still wants
+  (`@kept`) go to a root-only file in /run when it does, and are read back once at the next start. No timer
+  is ever lost that way: the server does not stop while one waits (`timers_waiting?/0`).
   """
   use GenServer
-  alias AlnaslSetup.Server.Py
+  alias AlnaslSetup.Sys
+  alias AlnaslSetup.Server.{Busy, Py}
+
+  # the last scan test (the diagnostics), when the compact screen was first shown, the remote-access link
+  @kept [:last_scan, :compact_since, :remote_started, :remote_link]
+  @kept_file "/run/alnasl-setup.kept"
 
   @bootlog_idle 120
   @bootlog_max 400
@@ -45,6 +54,16 @@ defmodule AlnaslSetup.Server.State do
   def cancel(nil), do: :ok
   def cancel(ref), do: Process.cancel_timer(ref) && :ok
 
+  @doc "Is a timer still to fire?"
+  def timers_waiting? do
+    if running?(), do: GenServer.call(__MODULE__, :timers_waiting), else: false
+  end
+
+  @doc "Writes the values a later run wants (before an idle stop)."
+  def keep do
+    if running?(), do: GenServer.call(__MODULE__, :keep), else: :ok
+  end
+
   # ------------------------------------------------------------------------------- boot log ----
   # v7: the boot log for the browser's /boot page (screen.html), after X has taken the screen from the
   # framebuffer painter. The reader follows journalctl -b -f (AlnaslSetup.Bootlog.Follower); it starts
@@ -67,7 +86,28 @@ defmodule AlnaslSetup.Server.State do
   @impl true
   def init(:ok) do
     Process.flag(:trap_exit, true)
-    {:ok, %{kv: %{}, bl: %{lines: :queue.new(), count: 0, seq: 0, reader: nil, asked: 0.0, ready: false}}}
+    bl = %{lines: :queue.new(), count: 0, seq: 0, reader: nil, asked: 0.0, ready: false}
+    {:ok, %{kv: take_kept(), timers: [], bl: bl}}
+  end
+
+  # Read once and removed: what this run changes must not come back after the next one.
+  defp take_kept do
+    case File.read(Sys.path(@kept_file)) do
+      {:ok, data} ->
+        File.rm(Sys.path(@kept_file))
+
+        try do
+          case :erlang.binary_to_term(data, [:safe]) do
+            %{} = m -> Map.take(m, @kept)
+            _ -> %{}
+          end
+        rescue
+          ArgumentError -> %{}
+        end
+
+      {:error, _} ->
+        %{}
+    end
   end
 
   @impl true
@@ -76,7 +116,25 @@ defmodule AlnaslSetup.Server.State do
   def handle_call({:pop, k}, _from, s), do: {:reply, Map.get(s.kv, k), %{s | kv: Map.delete(s.kv, k)}}
 
   def handle_call({:timer, seconds, fun}, _from, s) do
-    {:reply, Process.send_after(self(), {:fire, fun}, max(round(seconds * 1000), 0)), s}
+    ref = Process.send_after(self(), {:fire, fun}, max(round(seconds * 1000), 0))
+    {:reply, ref, %{s | timers: [ref | waiting(s.timers)]}}
+  end
+
+  def handle_call(:timers_waiting, _from, s) do
+    timers = waiting(s.timers)
+    {:reply, timers != [], %{s | timers: timers}}
+  end
+
+  def handle_call(:keep, _from, s) do
+    kept = Map.take(s.kv, @kept)
+
+    try do
+      if kept != %{}, do: Sys.write_atomic(@kept_file, :erlang.term_to_binary(kept), 0o600)
+    rescue
+      e -> Py.log("could not keep the server's state: #{inspect(e.__struct__)}")
+    end
+
+    {:reply, :ok, s}
   end
 
   def handle_call(:bootlog_start, _from, s) do
@@ -116,7 +174,7 @@ defmodule AlnaslSetup.Server.State do
 
   @impl true
   def handle_info({:fire, fun}, s) do
-    spawn(fun)
+    Busy.spawn_counted(fun)
     {:noreply, s}
   end
 
@@ -125,6 +183,9 @@ defmodule AlnaslSetup.Server.State do
   end
 
   def handle_info({:EXIT, _pid, _reason}, s), do: {:noreply, s}
+
+  # fired and cancelled timers read as false
+  defp waiting(timers), do: Enum.filter(timers, &(Process.read_timer(&1) != false))
 
   # The reader: Python's _bootlog_reader thread. Its end (normal or not) clears the buffer: the EXIT
   # above. A crash takes the follower's journalctl port with it (the port is linked to this process).

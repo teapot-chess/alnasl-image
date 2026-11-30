@@ -8,14 +8,19 @@ Documentation=file:///opt/alnasl-setup/bin/alnasl_setup
 RequiresMountsFor=/boot/efi
 After=alnasl-mode.service alnasl-data.service alnasl-firewall.service alnasl-firstboot.service
 After=systemd-networkd.service systemd-resolved.service wpa_supplicant@wlan0.service alnasl-wifi.service alnasl-setup.service
+# v7.7.4: the daemon stops itself once it has nothing to do; these two start it again.
+Wants=alnasl-netwatch.service alnasl-hotspot-start.path
 
 [Service]
 Type=simple
 ExecStart=/opt/alnasl-setup/bin/alnasl_setup start
 Environment=ALNASL_SETUP_MODE=hotspot
-# Whatever happened, wlan0 goes back to being a Wi-Fi client when this stops.
-ExecStopPost=/opt/alnasl-setup/bin/alnasl_setup eval 'AlnaslSetup.CLI.main()' -- hotspot --stop
-Restart=always
+# Whatever happened, wlan0 goes back to being a Wi-Fi client when this stops - if the hotspot had it. The
+# marks say so (radio: from before the supplicant is stopped until it is back). Without one wlan0 was never
+# touched, and putting it "back" would drop the very Wi-Fi connection whose arrival let the daemon stop.
+ExecStopPost=/bin/sh -c 'if [ -e /run/alnasl-hotspot/radio ] || [ -e /run/alnasl-hotspot/active ] || [ -e /run/systemd/network/05-alnasl-hotspot.network ]; then exec /opt/alnasl-setup/bin/alnasl_setup eval "AlnaslSetup.CLI.main()" -- hotspot --stop; fi'
+# on-failure, not always: retiring is a clean exit.
+Restart=on-failure
 RestartSec=10
 PrivateTmp=no
 

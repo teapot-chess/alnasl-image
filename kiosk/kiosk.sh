@@ -298,7 +298,9 @@ if [ -z "${KIOSK_NO_WATCHDOG:-}" ]; then
   down=0; adown=0
   while sleep 10; do
     # The menu server only matters to the menu pages themselves; the Alnasl page does not use it.
-    if curl -fsS -o /dev/null --max-time 8 "$BASE/healthz"; then
+    # v7.7.4: so it is only asked while one of them is open. It stops when nothing asks it anything, and this
+    # question every 10 s would have kept it running for as long as the screen was on.
+    if ! menu_open || curl -fsS -o /dev/null --max-time 8 "$BASE/healthz"; then
       [ "$down" -ge 3 ] && echo "kiosk: the menu server is back after $((down * 10)) s (browser left alone)"
       down=0
     else

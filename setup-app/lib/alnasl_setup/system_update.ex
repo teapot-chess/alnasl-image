@@ -1999,8 +1999,8 @@ defmodule AlnaslSetup.SystemUpdate do
 
   # --------------------------------------------------------------- boot check --
 
-  defp answers(url) do
-    case attempt(fn -> get_body(url, 1, 3, :any) end) do
+  defp answers(url, timeout \\ 3) do
+    case attempt(fn -> get_body(url, 1, timeout, :any) end) do
       {:ok, _} -> true
       # it answered, with whatever status
       {:url_error, "HTTPError" <> _} -> true
@@ -2036,7 +2036,8 @@ defmodule AlnaslSetup.SystemUpdate do
   Alnasl only when its service is on, as in v6); with a screen, the kiosk painted.
   """
   def health do
-    m1 = if answers("http://127.0.0.1:4041/healthz"), do: [], else: ["the setup server"]
+    # 30 s, not 3: since 7.7.4 this request may be the one that starts the server (socket activation)
+    m1 = if answers("http://127.0.0.1:4041/healthz", 30), do: [], else: ["the setup server"]
     role = box_role()
     {name, port} = @role_app[role]
 

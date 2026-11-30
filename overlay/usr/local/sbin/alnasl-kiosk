@@ -64,6 +64,9 @@ while true; do
   case "$KIOSK_FORCE_MODE" in *[!0-9x]*) KIOSK_FORCE_MODE="" ;; esac
   case "$KIOSK_ROTATE" in normal|right|inverted|left) ;; *) KIOSK_ROTATE=normal ;; esac
   mkdir -p /run/alnasl-kiosk
+  # v7.7.4: what the browser extension reads instead of asking the menu server (alnasl-netwatch and alnasl-splash
+  # write there); the directory must be there before it can be mounted
+  mkdir -p /run/alnasl-screen
   case "$KIOSK_PATH" in cage) mode=cage ;; *) mode=x ;; esac
   # v7: the page the screen shows is the role's own app; the watchdog inside watches that one.
   case "$(cat /run/alnasl-mode/role 2>/dev/null)" in

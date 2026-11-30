@@ -3,13 +3,24 @@ Description=Alnasl settings and first-run wizard (127.0.0.1:4041 only)
 After=local-fs.target
 # Ordered after the network daemons so a restart of them is not the first thing it sees.
 After=systemd-networkd.service
+# v7.7.4: the port is the socket's. The service starts at boot as before, stops by itself when nothing has
+# asked it anything for ALNASL_SETUP_IDLE_SECONDS, and the next request starts it again.
+Requires=alnasl-setup.socket
+After=alnasl-setup.socket
 
 [Service]
 Type=simple
 ExecStart=/opt/alnasl-setup/bin/alnasl_setup start
 Environment=ALNASL_SETUP_MODE=server
-Restart=always
+# 0 would mean: never stop. It never stops while a request, a confirm-or-revert timer or a delayed action is
+# open (AlnaslSetup.Server.Idle).
+Environment=ALNASL_SETUP_IDLE_SECONDS=300
+# on-failure, not always: stopping when idle is a clean exit.
+Restart=on-failure
 RestartSec=3
+# Only the server itself is ended when it stops. What it started and left running on purpose (`tailscale up`,
+# waiting for somebody to scan the login link) must outlive an idle exit.
+KillMode=process
 # Root is needed (network, services, power); the listener is loopback only.
 StateDirectory=alnasl-setup
 StateDirectoryMode=0700
@@ -22,3 +33,4 @@ PrivateTmp=no
 
 [Install]
 WantedBy=multi-user.target
+Also=alnasl-setup.socket

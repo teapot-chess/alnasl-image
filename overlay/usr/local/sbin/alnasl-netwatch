@@ -1,0 +1,161 @@
+#!/bin/bash
+# alnasl-netwatch (v7.7.4): the small program that stays, so that a large one need not.
+#
+# The setup hotspot's daemon (alnasl-hotspot.service, an Erlang VM) used to run for as long as the box did,
+# mostly to find out every 3 s that there was still a network. On a Pi 3 with 1 GB that VM took 131 MB of
+# memory and swap. Now the daemon starts at every boot as before and, once the first ten minutes are over and
+# there is nothing for it to do (the box is a Wi-Fi client or on Ethernet, or the hotspot is switched off),
+# it stops itself. This script asks, every 10 s, whether there is something to do again, and starts it.
+#
+# It decides NOTHING about the hotspot itself: whether and when the access point goes up is the daemon's alone
+# (AlnaslSetup.Hotspot.decide/14). This only starts it, and when in doubt it starts it:
+#   - no network (no Ethernet address, no Wi-Fi client connection) twice running, and there is a wlan0;
+#   - the box's screen asked for the hotspot (also watched by alnasl-hotspot-start.path, which is quicker);
+#   - a hotspot was left half done (the daemon died with the radio);
+#   - an Arkab join link waits and there is a network to hand it over on.
+# The daemon stops itself only while this script's heartbeat ($RUN/watch) is fresh: no watcher, no
+# retirement, and the box behaves as it did before 7.7.4.
+#
+# What it leaves for the daemon: $RUN/had-network (this boot had one: the daemon then waits 5 minutes, not
+# 60 s) and $RUN/lost-since (seconds since boot when the network was first found gone).
+#
+# Two more small jobs, here because this is the one thing that is always running:
+#   - /run/alnasl-screen/box: slot, version, address, language and keyboard for the kiosk's status line and
+#     on-screen keyboard, which used to ask the setup server every few seconds and so kept it from ever
+#     stopping. The kiosk reads the file (alnasl-kiosk mounts the directory read-only into the browser's
+#     extension). Nothing in it is secret.
+#   - the setup server's socket or service in a failed state (a start limit): reset, so the menu comes back.
+#
+# ALNASL_NETWATCH_ROOT (a fake root), _EVERY and _COUNT are for scripts/test-scripts.sh.
+set -u
+ROOT=${ALNASL_NETWATCH_ROOT:-}
+EVERY=${ALNASL_NETWATCH_EVERY:-10}
+COUNT=${ALNASL_NETWATCH_COUNT:-0}     # 0: for ever
+RUN=$ROOT/run/alnasl-hotspot
+SCREEN=$ROOT/run/alnasl-screen
+NETFILE=$ROOT/run/systemd/network/05-alnasl-hotspot.network
+PENDING=$ROOT/var/lib/alnasl-setup/arkab-join.pending
+STATE_JSON=$ROOT/var/lib/alnasl-setup/state.json
+KBD_CONF=$ROOT/etc/alnasl/keyboard.conf
+RELEASE=$ROOT/etc/alnasl/image-release
+CMDLINE=$ROOT/proc/cmdline
+UPTIME=$ROOT/proc/uptime
+SYSNET=$ROOT/sys/class/net
+UNIT=alnasl-hotspot.service
+ADDR=""
+
+say() { echo "alnasl-netwatch: $*"; }
+uptime_s() { local u=0 rest; { read -r u rest < "$UPTIME"; } 2>/dev/null; echo "${u%%.*}"; }
+# The daemon keeps its secrets in this directory: root's only, as when the daemon makes it.
+run_dir() { [ -d "$RUN" ] || { mkdir -p "$RUN" && chmod 0700 "$RUN"; }; }
+
+# The first global IPv4 address of an interface that is not the hotspot's own (10.42.0.x), or nothing.
+addr_of() {
+  timeout 10 ip -4 -o addr show dev "$1" scope global 2>/dev/null |
+    sed -n 's/.* inet \([0-9.]*\)\/.*/\1/p' | grep -v '^10\.42\.0\.' | head -n 1
+}
+
+# The same two questions the daemon asks (Hotspot.eth_up?/0 and client_up?/0). Sets ADDR.
+network_up() {
+  local d n carrier a
+  ADDR=""
+  for d in "$SYSNET"/e*; do
+    [ -e "$d" ] || continue
+    n=${d##*/}
+    carrier=0
+    { read -r carrier < "$d/carrier"; } 2>/dev/null
+    [ "$carrier" = 1 ] || continue
+    a=$(addr_of "$n")
+    [ -n "$a" ] && { ADDR=$a; return 0; }
+  done
+  [ -e "$SYSNET/wlan0" ] || return 1
+  timeout 10 wpa_cli -p /run/wpa_supplicant -i wlan0 status 2>/dev/null | grep -q 'wpa_state=COMPLETED' || return 1
+  a=$(addr_of wlan0)
+  [ -n "$a" ] && { ADDR=$a; return 0; }
+  return 1
+}
+
+publish() {
+  local slot version lang kbd tmp new
+  slot=$(grep -o 'alnasl\.slot=[AB]' "$CMDLINE" 2>/dev/null | head -n 1)
+  slot=${slot#alnasl.slot=}
+  version=$(sed -n 's/^ALNASL_VERSION="\{0,1\}\([0-9.]*\).*/\1/p' "$RELEASE" 2>/dev/null | head -n 1)
+  lang=$(grep -o '"lang"[[:space:]]*:[[:space:]]*"[a-z]*"' "$STATE_JSON" 2>/dev/null | head -n 1 | sed 's/.*"\([a-z]*\)"$/\1/')
+  case "$lang" in nl) ;; *) lang=en ;; esac
+  kbd=$(sed -n 's/^KBD_ID="\{0,1\}\([a-z-]*\).*/\1/p' "$KBD_CONF" 2>/dev/null | head -n 1)
+  new="slot=$slot
+version=$version
+ip=$ADDR
+lang=$lang
+kbd=${kbd:-be}"
+  [ -f "$SCREEN/box" ] && [ "$(cat "$SCREEN/box" 2>/dev/null)" = "$new" ] && return 0
+  mkdir -p "$SCREEN" 2>/dev/null || return 0
+  tmp=$SCREEN/box.tmp
+  # readable by the browser, whatever this script's umask is
+  { printf '%s\n' "$new" > "$tmp" && chmod 0644 "$tmp" && mv -f "$tmp" "$SCREEN/box"; } 2>/dev/null
+  return 0
+}
+
+# Why the daemon is needed now, or nothing.
+why() { # network(1/0) misses
+  if [ -e "$RUN/active" ] || [ -e "$RUN/radio" ] || [ -e "$NETFILE" ]; then echo "a hotspot is or was up"; return 0; fi
+  if [ -e "$RUN/start" ]; then echo "the hotspot was asked for on the box's screen"; return 0; fi
+  if [ "$1" = 1 ]; then
+    [ -e "$PENDING" ] && echo "an Arkab join link waits to be handed over"
+    return 0
+  fi
+  [ -e "$SYSNET/wlan0" ] && [ ! -e "$RUN/disabled" ] && [ "$2" -ge 2 ] && echo "no network"
+  return 0
+}
+
+mend_setup_server() {
+  local u
+  for u in alnasl-setup.socket alnasl-setup.service; do
+    if systemctl is-failed -q "$u" 2>/dev/null; then
+      say "$u had failed; resetting it, so the box's menu comes back"
+      systemctl reset-failed alnasl-setup.socket alnasl-setup.service 2>/dev/null
+      systemctl start --no-block alnasl-setup.socket 2>/dev/null
+      return
+    fi
+  done
+}
+
+trap 'exit 0' TERM INT
+say "watching for a lost network (every ${EVERY} s)"
+misses=0
+i=0
+while :; do
+  run_dir
+  now=$(uptime_s)
+  echo "$now" > "$RUN/watch"
+  if network_up; then
+    up=1
+    misses=0
+    [ -e "$RUN/had-network" ] || : > "$RUN/had-network"
+    rm -f "$RUN/lost-since"
+  else
+    up=0
+    misses=$((misses + 1))
+    [ -e "$RUN/lost-since" ] || echo "$now" > "$RUN/lost-since"
+  fi
+  publish
+  reason=$(why "$up" "$misses")
+  if [ -n "$reason" ]; then
+    case "$(systemctl show -p ActiveState --value "$UNIT" 2>/dev/null)" in
+      active | activating | reloading | deactivating) ;;
+      *)
+        # Switched off on purpose (disabled or masked) stays off.
+        if systemctl is-enabled -q "$UNIT" 2>/dev/null; then
+          say "starting $UNIT: $reason"
+          systemctl is-failed -q "$UNIT" 2>/dev/null && systemctl reset-failed "$UNIT" 2>/dev/null
+          systemctl start --no-block "$UNIT" 2>/dev/null || say "could not start $UNIT; trying again in ${EVERY} s"
+        fi
+        ;;
+    esac
+  fi
+  mend_setup_server
+  i=$((i + 1))
+  [ "$COUNT" -gt 0 ] && [ "$i" -ge "$COUNT" ] && break
+  sleep "$EVERY" & wait $!
+done
+exit 0

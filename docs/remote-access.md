@@ -21,7 +21,7 @@ Start. Nobody is in by default, and nothing ships with a key.
 Settings > Remote access (HDMI menu), or Menu > Remote access on the panel.
 
 1. **Start.** The flag is written, the service starts, and the box runs
-   `tailscale up --ssh --hostname=<host name> --netfilter-mode=off --accept-dns=false --accept-routes=false --timeout=0`.
+   `tailscale up --ssh=true --hostname=<host name> --netfilter-mode=off --accept-dns=false --accept-routes=false --timeout=0`.
    No auth key. Tailscale answers with a login link.
 2. **Scan.** The menu shows the link as a big QR code and as text. Scan it with your phone, log in to Tailscale,
    and the box joins that account's network. If your tailnet wants new machines approved, the menu says so:
@@ -39,6 +39,23 @@ What the menu does with the odd cases:
 | Already logged in (a restart, an update) | Connected, straight away: the state is on the data partition |
 | Logged out from elsewhere (key expired, removed in the console) | "Logged out", New code, Leave |
 | Image without Tailscale, kernel without TUN | said in those words; nothing starts |
+
+## Tailscale SSH follows the running image (v7.7.4)
+
+Tailscale keeps its preferences with the login, on the data partition, so they outlive the system image.
+`tailscale up` runs only at Start and New code. A box that went over the air from a debug image (Tailscale SSH
+off) to a normal one therefore kept it off, and the debug sshd had gone with the old slot: no way in.
+
+Since 7.7.4 every start of `alnasl-tailscale.service` (a boot included) asks for `alnasl-tailscale-ssh.service`,
+which runs `alnasl-tailscale ssh-pref`: it waits for tailscaled and then runs `tailscale set --ssh=true`, or
+`--ssh=false` where `/etc/alnasl/debug-ssh` exists. `tailscale set` changes only what it names (checked in the
+bundled 1.104.7). It does so only with the opt-in flag, and only on a node that is logged in (`Running`,
+`Starting`, `Stopped` or `NeedsMachineAuth`); a logged-out node gets the right value from `up` when it logs in.
+Nothing waits for it, it cannot fail the service, it gives up after about two minutes, and it opens nothing: no
+port and no firewall rule. This also means a normal image switches Tailscale SSH back on at the next start if
+somebody switched it off by hand.
+
+Not tried: a real login. That the preference of a logged-in node changes and stays changed needs a box in a tailnet.
 
 ## Who can reach what
 
@@ -62,7 +79,7 @@ relays, which is slower but needs no hole in anything.
   browser for root (the default `check` action). Anyone you share the machine with, or add to your tailnet with a
   permissive ACL, can be root on the box. That is the honest trade-off: the box is exactly as safe as your
   Tailscale account (use two-factor) and your ACL.
-  The one exception is a DEBUG SSH image (docs/debug-ssh.md, never shipped): there `tailscale up --ssh=false`, and
+  The one exception is a DEBUG SSH image (docs/debug-ssh.md, never shipped): there Tailscale SSH is off, and
   its own sshd with the debug key answers port 22 on `tailscale0` instead.
 - The setup app (4041), the boot screen and the kiosk listen on loopback and stay there.
 

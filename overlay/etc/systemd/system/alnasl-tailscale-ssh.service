@@ -1,0 +1,13 @@
+[Unit]
+Description=Alnasl remote access: Tailscale SSH on or off, as the running image has it
+Documentation=file:///usr/local/sbin/alnasl-tailscale
+# Asked for by alnasl-tailscale.service after each of its starts (no [Install]: nothing else starts it, and
+# nothing waits for it). Opted-in boxes only; the program also does nothing on a node that is not logged in.
+ConditionPathExists=/var/lib/alnasl-tailscale/enabled
+After=alnasl-tailscale.service
+PartOf=alnasl-tailscale.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/alnasl-tailscale ssh-pref
+TimeoutStartSec=20min

@@ -1,0 +1,11 @@
+[Unit]
+Description=Alnasl setup hotspot asked for on the box's screen: start its daemon at once
+Documentation=file:///usr/local/sbin/alnasl-netwatch
+
+[Path]
+# Written by the setup server (compact screen, "Start it now"); the daemon reads and deletes it.
+PathExists=/run/alnasl-hotspot/start
+Unit=alnasl-hotspot.service
+
+[Install]
+WantedBy=multi-user.target

@@ -46,7 +46,11 @@ defmodule AlnaslSetup.Diag do
     {"alnasl-hotspot.service", []},
     {"alnasl-hotspot-ap.service", []},
     {"alnasl-hotspot-dns.service", []},
-    {"alnasl-portal.service", []}
+    {"alnasl-portal.service", []},
+    {"alnasl-tailscale-ssh.service", []},
+    # v7.7.4: what starts the setup server and the hotspot daemon when they are needed
+    {"alnasl-netwatch.service", []},
+    {"alnasl-setup.socket", []}
   ]
   # v7: every role's units, not only Alnasl's: a box that is the wrong thing, or no thing, shows here
   @service_units ~w(alnasl.service alnasl-kiosk.service alnasl-setup.service wpa_supplicant@wlan0.service
@@ -57,7 +61,8 @@ defmodule AlnaslSetup.Diag do
                       polis.service polis-update.path cups.service nunki.service nunki-update.path
                       alnasl-sound.service containerd.service alnasl-kiosk-load.service alnasl-slot-check.service
                       alnasl-hotspot.service alnasl-hotspot-ap.service alnasl-hotspot-dns.service alnasl-portal.service
-                      alnasl-lowmem.service alnasl-memlog.service alnasl-tailscale.service)
+                      alnasl-lowmem.service alnasl-memlog.service alnasl-tailscale.service alnasl-tailscale-ssh.service
+                      alnasl-setup.socket alnasl-netwatch.service alnasl-hotspot-start.path)
   # the role as chosen (data partition; v6 wrote master/slave)
   @role_file "/var/lib/alnasl-setup/mode"
   # what alnasl-mode made of it this boot
@@ -568,7 +573,7 @@ defmodule AlnaslSetup.Diag do
 
   @memlog "/data/alnasl-mem/mem.log"
   @memory_units ~w(alnasl.service arkab.service polis.service nunki.service alnasl-kiosk.service alnasl-setup.service
-                   docker.service containerd.service alnasl-memlog.service)
+                   docker.service containerd.service alnasl-memlog.service alnasl-netwatch.service alnasl-hotspot.service)
   @oom_rx "out of memory|oom-kill|oom_reaper|invoked oom-killer|killed process|page allocation failure"
   @power_rx "under-?voltage|voltage normali[sz]ed|throttl"
   @chromium_rx "crash|renderer|aw, snap|sigsegv|sigbus|sigkill|sigabrt|out of memory|oom|on_device_model|gpu process|gpu_process|shared memory|no space left|bus error|vkcreateinstance"

@@ -12,22 +12,53 @@ var ALNASL = "http://localhost:4041/";
 var APP_RE = /^http:\/\/(localhost|127\.0\.0\.1):(4040|4050|4061|4062)(\/|$)/;
 var SCREEN = "http://localhost:4041/screen";
 
+// v7.7.4: what the pages ask every few seconds comes from files, not from the menu server. The server stops when
+// nothing asks it anything (alnasl-setup.socket starts it again), and these questions alone kept it running for
+// as long as a screen was on. alnasl-kiosk mounts the box's /run/alnasl-screen (read-only) as live/ in this
+// extension's own directory, and an unpacked extension's files are read from disk at every fetch:
+//   live/box    slot, version, address, language, keyboard (alnasl-netwatch writes it when one changes)
+//   live/state  what the boot screen says ("update-os", "reboot", ...); no file: nothing (alnasl-splash --set)
+// live/box is the proof that the mount is there. Without it every question goes to the menu server, as before.
+function live(name) {
+  return fetch(chrome.runtime.getURL("live/" + name), { cache: "no-store" }).then(function (r) { return r.text(); });
+}
+function liveBox() {
+  return live("box").then(function (t) {
+    var box = {};
+    t.split("\n").forEach(function (l) {
+      var i = l.indexOf("=");
+      if (i > 0) box[l.slice(0, i)] = l.slice(i + 1).trim();
+    });
+    if (!("slot" in box)) throw new Error("no box file");
+    return box;
+  });
+}
+function ask(path) {
+  return fetch("http://localhost:4041" + path, { cache: "no-store" }).then(function (r) { return r.json(); });
+}
+
 chrome.runtime.onMessage.addListener(function (msg, _sender, reply) {
   if (!msg || msg.type !== "bootscreen") return false;
-  fetch("http://localhost:4041/api/bootscreen", { cache: "no-store" })
-    .then(function (r) { return r.json(); })
-    .then(function (s) { reply({ state: s.state || "" }); })
+  liveBox()
+    .then(function () {
+      return live("state").then(function (t) { return { state: t.trim() }; }, function () { return { state: "" }; });
+    }, function () {
+      return ask("/api/bootscreen").then(function (s) { return { state: s.state || "" }; });
+    })
+    .then(reply)
     .catch(function () { reply(null); });
   return true; // async reply
 });
 
 chrome.runtime.onMessage.addListener(function (msg, _sender, reply) {
   if (!msg || msg.type !== "osk-config") return false;
-  fetch("http://localhost:4041/api/state", { cache: "no-store" })
-    .then(function (r) { return r.json(); })
-    .then(function (s) {
-      reply({ lang: s.lang === "nl" ? "nl" : "en", layout: (s.keyboard && s.keyboard.KBD_ID) || "be" });
+  liveBox()
+    .then(function (b) { return { lang: b.lang === "nl" ? "nl" : "en", layout: b.kbd || "be" }; }, function () {
+      return ask("/api/state").then(function (s) {
+        return { lang: s.lang === "nl" ? "nl" : "en", layout: (s.keyboard && s.keyboard.KBD_ID) || "be" };
+      });
     })
+    .then(reply)
     .catch(function () { reply({ lang: "en", layout: "be" }); });
   return true; // async reply
 });
@@ -70,19 +101,21 @@ if (chrome.webNavigation && chrome.webNavigation.onErrorOccurred) {
   });
 }
 
-// v7.8: the status line at the bottom of the screen (statusline.js) asks for slot, address and version.
-// /api/sysinfo: net.eth0 / net.wlan0 are lists of "ip/prefix" (the hotspot's own address is left out),
-// image_release.slot is A or B and image_release.version the image's version.
+// v7.8: the status line at the bottom of the screen (statusline.js) asks for slot, address and version: live/box
+// (above), or else /api/sysinfo: net.eth0 / net.wlan0 are lists of "ip/prefix" (the hotspot's own address is left
+// out), image_release.slot is A or B and image_release.version the image's version.
 chrome.runtime.onMessage.addListener(function (msg, _sender, reply) {
   if (!msg || msg.type !== "statusline") return false;
-  fetch("http://localhost:4041/api/sysinfo", { cache: "no-store" })
-    .then(function (r) { return r.json(); })
-    .then(function (s) {
-      var net = s.net || {}, ip = "";
-      ["eth0", "wlan0"].forEach(function (i) { if (!ip && net[i] && net[i].length) ip = String(net[i][0]).split("/")[0]; });
-      var rel = s.image_release || {};
-      reply({ slot: rel.slot || "", ip: ip, version: rel.version || "" });
+  liveBox()
+    .then(function (b) { return { slot: b.slot || "", ip: b.ip || "", version: b.version || "" }; }, function () {
+      return ask("/api/sysinfo").then(function (s) {
+        var net = s.net || {}, ip = "";
+        ["eth0", "wlan0"].forEach(function (i) { if (!ip && net[i] && net[i].length) ip = String(net[i][0]).split("/")[0]; });
+        var rel = s.image_release || {};
+        return { slot: rel.slot || "", ip: ip, version: rel.version || "" };
+      });
     })
+    .then(reply)
     .catch(function () { reply(null); });
   return true; // async reply
 });

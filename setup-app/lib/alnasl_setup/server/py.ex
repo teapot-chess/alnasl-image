@@ -33,7 +33,8 @@ defmodule AlnaslSetup.Server.Py do
         :ok
 
       _ ->
-        spawn(fn ->
+        # counted: the server does not stop for being idle with one of these still to run
+        AlnaslSetup.Server.Busy.spawn_counted(fn ->
           Process.sleep(round(delay * 1000))
           fun.()
         end)
