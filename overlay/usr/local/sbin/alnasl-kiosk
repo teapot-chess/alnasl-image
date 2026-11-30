@@ -114,7 +114,7 @@ while true; do
   fi
   echo "kiosk: starting container (mode $mode, keyboard $KBD_LAYOUT/$KBD_VARIANT, scale $KIOSK_SCALE, resolution $KIOSK_RES${KIOSK_CARD:+, small screen on $KIOSK_CARD}${KIOSK_FORCE_MODE:+, small screen $KIOSK_FORCE_MODE}, rotation $KIOSK_ROTATE)"
   docker run --rm --name "$NAME" --privileged --network host --ipc host \
-    -v /dev:/dev -v /run/udev:/run/udev:ro -v /run/alnasl-kiosk:/run/alnasl-kiosk \
+    -v /dev:/dev -v /run/udev:/run/udev:ro -v /run/alnasl-kiosk:/run/alnasl-kiosk -v /run/alnasl-screen:/opt/kiosk-ext/live:ro \
     "${KIOSK_MEM_ARGS[@]}" \
     -e KIOSK_MODE="$mode" -e KIOSK_URL=http://localhost:4041/boot -e KIOSK_APP_PORT="$app_port" -e KIOSK_APP_HEALTH="$app_health" \
     -e KBD_LAYOUT="$KBD_LAYOUT" -e KBD_VARIANT="$KBD_VARIANT" -e KIOSK_SCALE="$KIOSK_SCALE" -e KIOSK_RES="$KIOSK_RES" \

@@ -236,6 +236,11 @@ for _ in $(seq 1 50); do grep -q ' up ' <(tail -n 1 "$T/mem/mem.log") && break; 
 kill -TERM $mlp; wait $mlp 2>/dev/null
 tail -n 1 "$T/mem/mem.log" | grep -q ' stopped (asked to' && ok "alnasl-memlog: a stop leaves a 'stopped' line (a boot without one ended unasked)" || bad "alnasl-memlog: no stopped line ($(tail -n 1 "$T/mem/mem.log"))"
 
+# --- the kiosk leaves an idle menu server alone (v7.7.4) -------------------------------------------------------------
+grep -q -- '-v /run/alnasl-screen:/opt/kiosk-ext/live:ro ' "$HERE/../overlay/usr/local/sbin/alnasl-kiosk" && grep -q '^RUN mkdir -p /opt/kiosk-ext/live$' "$HERE/../kiosk/Dockerfile" \
+  && grep -q 'load-extension=/opt/kiosk-ext' "$HERE/../kiosk/kiosk.sh" && ok "alnasl-kiosk mounts the box's screen state as the extension's live/, read-only" || bad "alnasl-kiosk: no live/ mount"
+grep -q 'if ! menu_open || curl .*"\$BASE/healthz"; then' "$HERE/../kiosk/kiosk.sh" && ok "kiosk watchdog: asks the menu server only while a menu page is open" || bad "kiosk watchdog probes an idle menu server"
+
 # --- alnasl-netwatch (v7.7.4): when it starts the hotspot's daemon, and what it leaves for it and the kiosk ---------
 NW="$HERE/../overlay/usr/local/sbin/alnasl-netwatch"
 bash -n "$NW" && ok "alnasl-netwatch: bash -n" || bad "alnasl-netwatch: bash -n"
