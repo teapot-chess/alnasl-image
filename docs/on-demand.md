@@ -92,6 +92,21 @@ The two failed units at the end were `alnasl-hotspot-ap` and `wpa_supplicant@wla
 running in the guest because the test masked the kiosk: it stops when X takes the screen, as before 7.7.4. A box
 on which X never starts keeps it; this change does not touch that.
 
+A second run on the final tree set the guest's clock two days forward once everything had started, which is what
+NTP does on a Pi (it has no clock of its own). It exists because of a bug found by reading the code: the daemon
+first worked out its uptime from the wall clock, so after such a jump the watcher's heartbeat would have looked
+stale for ever and the daemon would never have retired. It now reads `/proc/uptime`. In that run the daemon
+retired, and the other steps behaved as above, with two differences:
+
+- The first start after the jump took 82 s; every later one 16 to 23 s. Timers that came due all at once are the
+  likely reason (the stock `systemd-sysupdate-reboot` also ran then, and failed); that was not isolated.
+- The access point attempt on the veth counted as up this time (hostapd was still "active" when the daemon looked),
+  so the firewall comparison taken then showed the hotspot's own rules. In the first run, where the attempt failed,
+  the rules were identical. The firewall script is unchanged.
+
+Not changed, but seen while reading: the daemon's other timings (the ten-minute Ethernet window among them) still
+use the wall clock, as before 7.7.4, so an NTP jump shortly after boot ends that window early.
+
 ## Only a real Pi can show
 
 Nothing here has run on a Pi. Before a release, on a **1 GB Pi 3** and a Pi 4:
