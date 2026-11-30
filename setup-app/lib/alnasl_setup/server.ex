@@ -3,8 +3,8 @@ defmodule AlnaslSetup.Server do
   Alnasl hall box: settings + first-run wizard backend (was server.py).
 
   Runs as root, listens on 127.0.0.1:4041 ONLY (never on the LAN). Since v7.7.4 the socket is systemd's
-  (alnasl-setup.socket, the same address) and the server stops when idle (`AlnaslSetup.Server.Idle`). Serves the single-page UI from
-  /usr/local/share/alnasl-setup/www and a small JSON API. Everything it changes on the box goes through
+  (alnasl-setup.socket, the same address) and the server stops when idle (`AlnaslSetup.Server.Idle`).
+  Serves the single-page UI from /usr/local/share/alnasl-setup/www and a small JSON API. Everything it changes on the box goes through
   the modules under `AlnaslSetup.Server`; nothing from a request is ever given to a shell (argument lists
   only, input validated first).
 
