@@ -1,7 +1,7 @@
 [Unit]
 Description=Alnasl kiosk: Chromium full screen on the HDMI output
-After=docker.service alnasl-kiosk-load.service alnasl.service alnasl-setup.service
-Wants=docker.service alnasl-kiosk-load.service alnasl.service alnasl-setup.service
+After=docker.service alnasl-kiosk-load.service alnasl.service alnasl-setup.service alnasl-netwatch.service
+Wants=docker.service alnasl-kiosk-load.service alnasl.service alnasl-setup.service alnasl-netwatch.service
 
 [Service]
 Type=simple

@@ -13,6 +13,9 @@ Wants=network-online.target
 Type=notify
 ExecStartPre=/usr/local/sbin/alnasl-tailscale pre
 ExecStart=/usr/local/sbin/tailscaled --state=/var/lib/alnasl-tailscale/tailscaled.state --statedir=/var/lib/alnasl-tailscale --socket=/run/tailscale/tailscaled.sock --port=41641 --tun=tailscale0
+# v7.7.4: the saved Tailscale SSH preference is made to match this image, by a unit of its own so that this one
+# neither waits for it nor fails with it (the leading "-": not even if asking fails).
+ExecStartPost=-/usr/bin/systemctl start --no-block alnasl-tailscale-ssh.service
 ExecStopPost=/usr/local/sbin/alnasl-tailscale stopped
 RuntimeDirectory=tailscale
 RuntimeDirectoryMode=0755

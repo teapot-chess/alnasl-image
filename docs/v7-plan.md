@@ -134,3 +134,10 @@ The apps: Alnasl 0.26.3/0.26.4 keep the clock in step (no ten-second lag and bur
 the browser, answer the watchdog's plain `curl` of `/` in one line, and stop treating UTC as the hall's place;
 Arkab 0.7.7 no longer re-reads a DGT board's whole memory (three silent seconds on the loop) at every 0x7C mark.
 No image impact beyond what is listed above.
+7.7.4: Alnasl 0.27.1 (the hall clock fix: one press is one press again, and White's time is White's), Arkab 0.7.8,
+the pin that goes with it (Polis 0.7.0, Nunki 0.9.1 unchanged). The image itself changes too. A 1 GB Pi 3 held two
+idle Erlang VMs, about 256 MB between memory and zram swap: the hotspot daemon now stops when there is nothing for
+it to do and a shell watcher starts it again, and the setup server stops after five idle minutes behind a systemd
+socket (docs/on-demand.md). Remote access: Tailscale SSH is set to match the running image at every start of
+tailscaled, so an update from a debug image to a normal one no longer leaves a box with neither SSH
+(docs/remote-access.md).

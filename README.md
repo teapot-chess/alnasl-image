@@ -130,6 +130,13 @@ and a USB keyboard; real 3B+ hardware is the check that is left. `verify.sh` now
 the 3B+ tree's USB node and LAN7515, and the dwc2/lan78xx module aliases. Like the firmware, this is on the boot
 partition: a system update does not bring it, reflash a Pi 3's card.
 
+## Nothing idle stays resident (7.7.4)
+
+On a 1 GB Pi 3 two idle Erlang VMs held about 256 MB between memory and zram swap. The hotspot daemon now stops
+once it has nothing to do and a small shell watcher (`alnasl-netwatch`) starts it again; the setup server's port
+is a systemd socket and the server stops after five idle minutes. What starts what, what keeps each one running
+(some screens do), and what only a real Pi can show: `docs/on-demand.md`.
+
 ## Tests
 
 - `cd setup-app && mix test`: ExUnit, runs locally (tests tagged `:unix` are skipped on Windows; the arm64 build

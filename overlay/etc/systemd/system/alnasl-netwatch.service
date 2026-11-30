@@ -1,0 +1,17 @@
+[Unit]
+Description=Alnasl network watch: starts the setup hotspot's daemon when the box needs it
+Documentation=file:///usr/local/sbin/alnasl-netwatch
+# The safety net behind "a box with no network raises its hotspot by itself": it restarts for ever.
+StartLimitIntervalSec=0
+After=alnasl-data.service alnasl-firstboot.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/alnasl-netwatch
+Restart=always
+RestartSec=5
+# A few MB that the box depends on: not the thing to kill when memory runs out.
+OOMScoreAdjust=-900
+
+[Install]
+WantedBy=multi-user.target

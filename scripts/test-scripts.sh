@@ -236,6 +236,132 @@ for _ in $(seq 1 50); do grep -q ' up ' <(tail -n 1 "$T/mem/mem.log") && break; 
 kill -TERM $mlp; wait $mlp 2>/dev/null
 tail -n 1 "$T/mem/mem.log" | grep -q ' stopped (asked to' && ok "alnasl-memlog: a stop leaves a 'stopped' line (a boot without one ended unasked)" || bad "alnasl-memlog: no stopped line ($(tail -n 1 "$T/mem/mem.log"))"
 
+# --- the kiosk leaves an idle menu server alone (v7.7.4) -------------------------------------------------------------
+grep -q -- '-v /run/alnasl-screen:/opt/kiosk-ext/live:ro ' "$HERE/../overlay/usr/local/sbin/alnasl-kiosk" && grep -q '^RUN mkdir -p /opt/kiosk-ext/live$' "$HERE/../kiosk/Dockerfile" \
+  && grep -q 'load-extension=/opt/kiosk-ext' "$HERE/../kiosk/kiosk.sh" && ok "alnasl-kiosk mounts the box's screen state as the extension's live/, read-only" || bad "alnasl-kiosk: no live/ mount"
+grep -q 'if ! menu_open || curl .*"\$BASE/healthz"; then' "$HERE/../kiosk/kiosk.sh" && ok "kiosk watchdog: asks the menu server only while a menu page is open" || bad "kiosk watchdog probes an idle menu server"
+
+# --- alnasl-netwatch (v7.7.4): when it starts the hotspot's daemon, and what it leaves for it and the kiosk ---------
+NW="$HERE/../overlay/usr/local/sbin/alnasl-netwatch"
+bash -n "$NW" && ok "alnasl-netwatch: bash -n" || bad "alnasl-netwatch: bash -n"
+N="$T/nw"; mkdir -p "$N/bin"
+cat > "$N/bin/ip" <<'EOT'
+#!/bin/sh
+for a in "$@"; do case "$prev" in dev) d=$a ;; esac; prev=$a; done
+[ -f "$NWF/addr-$d" ] && echo "2: $d    inet $(cat "$NWF/addr-$d")/24 brd 0.0.0.0 scope global $d"
+exit 0
+EOT
+cat > "$N/bin/wpa_cli" <<'EOT'
+#!/bin/sh
+[ -f "$NWF/wpa" ] && cat "$NWF/wpa"
+exit 0
+EOT
+cat > "$N/bin/systemctl" <<'EOT'
+#!/bin/sh
+echo "$*" >> "$NWF/systemctl.log"
+case "$1 $2" in
+  "show -p") cat "$NWF/unit-state" 2>/dev/null || echo inactive ;;
+  "is-enabled -q") [ ! -f "$NWF/unit-disabled" ] ;;
+  "is-failed -q") [ -f "$NWF/failed-$3" ] ;;
+  *) exit 0 ;;
+esac
+EOT
+cat > "$N/bin/timeout" <<'EOT'
+#!/bin/sh
+shift; exec "$@"
+EOT
+chmod +x "$N/bin"/*
+nwroot() { # a fresh fake box with a wlan0 and no network
+  rm -rf "$N/root" "$N/f"; mkdir -p "$N/root/sys/class/net/wlan0" "$N/root/proc" "$N/root/etc/alnasl" "$N/root/var/lib/alnasl-setup" "$N/f"
+  echo "123.45 400.00" > "$N/root/proc/uptime"
+  echo "root=/dev/x alnasl.slot=B rootwait" > "$N/root/proc/cmdline"
+  printf 'ALNASL_TRAIN=v7\nALNASL_VERSION=7.7.4\n' > "$N/root/etc/alnasl/image-release"
+  : > "$N/f/systemctl.log"
+}
+nw() { NWF="$N/f" PATH="$N/bin:$PATH" ALNASL_NETWATCH_ROOT="$N/root" ALNASL_NETWATCH_EVERY=0 ALNASL_NETWATCH_COUNT="$1" bash "$NW" > "$N/out" 2>&1; }
+started() { grep -c -x 'start --no-block alnasl-hotspot.service' "$N/f/systemctl.log"; }
+HR() { echo "$N/root/run/alnasl-hotspot"; }
+eth() { mkdir -p "$N/root/sys/class/net/eth0"; echo "$1" > "$N/root/sys/class/net/eth0/carrier"; echo "$2" > "$N/f/addr-eth0"; }
+
+nwroot; nw 1
+check "$(started)" 0 "netwatch: one look without a network starts nothing (a DHCP renewal is not a lost network)"
+nwroot; nw 2
+check "$(started)" 1 "netwatch: no network twice running starts the hotspot's daemon"
+check "$(cat "$(HR)/lost-since")/$(cat "$(HR)/watch")" "123/123" "netwatch: lost-since and its heartbeat, seconds since boot"
+[ ! -e "$(HR)/had-network" ] && ok "netwatch: no had-network without ever a network (first boot keeps its 60 s)" || bad "netwatch: had-network without a network"
+nwroot; eth 1 192.168.1.20; nw 3
+check "$(started)" 0 "netwatch: on Ethernet nothing is started"
+[ -e "$(HR)/had-network" ] && [ ! -e "$(HR)/lost-since" ] && ok "netwatch: had-network noted, no lost-since" || bad "netwatch: marks on Ethernet"
+check "$(tr '\n' ' ' < "$N/root/run/alnasl-screen/box")" "slot=B version=7.7.4 ip=192.168.1.20 lang=en kbd=be " "netwatch: the kiosk's box file"
+echo '{"lang": "nl", "theme": "dark"}' > "$N/root/var/lib/alnasl-setup/state.json"; printf 'KBD_ID="fr"\nKBD_LAYOUT="fr"\n' > "$N/root/etc/alnasl/keyboard.conf"; nw 1
+check "$(tr '\n' ' ' < "$N/root/run/alnasl-screen/box")" "slot=B version=7.7.4 ip=192.168.1.20 lang=nl kbd=fr " "netwatch: language and keyboard follow the settings"
+nwroot; eth 0 192.168.1.20; nw 2
+check "$(started)" 1 "netwatch: an address without carrier is no network"
+nwroot; echo "wpa_state=COMPLETED" > "$N/f/wpa"; echo 192.168.1.77 > "$N/f/addr-wlan0"; nw 3
+check "$(started)" 0 "netwatch: a Wi-Fi client is a network"
+nwroot; echo "wpa_state=COMPLETED" > "$N/f/wpa"; echo 10.42.0.1 > "$N/f/addr-wlan0"; nw 2
+check "$(started)" 1 "netwatch: the hotspot's own address is not a network"
+nwroot; echo "wpa_state=SCANNING" > "$N/f/wpa"; echo 192.168.1.77 > "$N/f/addr-wlan0"; nw 2
+check "$(started)" 1 "netwatch: an address without an association is no network"
+nwroot; rmdir "$N/root/sys/class/net/wlan0"; nw 4
+check "$(started)" 0 "netwatch: no wlan0, nothing to start"
+nwroot; mkdir -p "$(HR)"; : > "$(HR)/disabled"; nw 4
+check "$(started)" 0 "netwatch: HOTSPOT=off is left alone"
+nwroot; : > "$N/f/unit-disabled"; nw 4
+check "$(started)" 0 "netwatch: a unit disabled on purpose is left alone"
+for s in active activating deactivating; do
+  nwroot; echo $s > "$N/f/unit-state"; nw 3
+  check "$(started)" 0 "netwatch: a daemon that is $s is not started again"
+done
+nwroot; echo failed > "$N/f/unit-state"; : > "$N/f/failed-alnasl-hotspot.service"; nw 2
+grep -q -x 'reset-failed alnasl-hotspot.service' "$N/f/systemctl.log" && [ "$(started)" = 1 ] && ok "netwatch: a failed daemon is reset and started: the net is never given up" || bad "netwatch: failed daemon ($(tr '\n' ';' < "$N/f/systemctl.log"))"
+for m in start radio active; do
+  nwroot; eth 1 192.168.1.20; mkdir -p "$(HR)"; : > "$(HR)/$m"; nw 1
+  check "$(started)" 1 "netwatch: the '$m' mark starts the daemon, network or not"
+done
+nwroot; eth 1 192.168.1.20; : > "$N/root/var/lib/alnasl-setup/arkab-join.pending"; nw 1
+check "$(started)" 1 "netwatch: a waiting Arkab join link and a network start the daemon"
+nwroot; echo 5 > "$N/root/proc/uptime"; mkdir -p "$(HR)"; echo 3 > "$(HR)/lost-since"; nw 1
+check "$(cat "$(HR)/lost-since")" 3 "netwatch: the first moment the network was gone is kept"
+nwroot; : > "$N/f/failed-alnasl-setup.socket"; eth 1 192.168.1.20; nw 1
+grep -q -x 'start --no-block alnasl-setup.socket' "$N/f/systemctl.log" && ok "netwatch: a failed setup socket is mended" || bad "netwatch: failed setup socket not mended"
+
+# --- alnasl-tailscale ssh-pref (v7.7.4): the saved SSH preference follows the running image ------------------------
+TSS="$HERE/../overlay/usr/local/sbin/alnasl-tailscale"
+bash -n "$TSS" && ok "alnasl-tailscale: bash -n" || bad "alnasl-tailscale: bash -n"
+S="$T/ts"; mkdir -p "$S/dir"
+cat > "$S/tailscale" <<'EOT'
+#!/bin/sh
+case "$1" in
+  status) st=$(head -n 1 "$TSF/states"); [ "$(wc -l < "$TSF/states")" -gt 1 ] && sed -i 1d "$TSF/states"
+          [ -n "$st" ] && printf '{\n  "Version": "1.104.7",\n  "BackendState": "%s",\n  "AuthURL": ""\n}\n' "$st" ;;
+  *) echo "$*" >> "$TSF/calls"; [ ! -f "$TSF/set-fails" ] ;;
+esac
+EOT
+chmod +x "$S/tailscale"
+sshpref() { # states... ; $DBGFLAG: a debug image's flag file
+  : > "$S/calls"; printf '%s\n' "$@" > "$S/states"
+  TSF="$S" PATH="$N/bin:$PATH" ALNASL_TS_DIR="$S/dir" ALNASL_TS_BIN="$S/tailscale" ALNASL_TS_DEBUG_FLAG="$S/debug-ssh" ALNASL_TS_TRIES=5 ALNASL_TS_EVERY=0 bash "$TSS" ssh-pref > "$S/out" 2>&1
+}
+calls() { tr '\n' ';' < "$S/calls"; }
+rm -f "$S/dir/enabled" "$S/debug-ssh" "$S/set-fails"
+sshpref Running; check "$?/$(calls)" "0/" "ssh-pref: not opted in: nothing is asked or set"
+: > "$S/dir/enabled"
+for st in Running Starting Stopped NeedsMachineAuth; do
+  sshpref $st; check "$?/$(calls)" "0/set --ssh=true;" "ssh-pref, normal image, $st: Tailscale SSH on, that one preference only"
+done
+: > "$S/debug-ssh"; sshpref Running; check "$?/$(calls)" "0/set --ssh=false;" "ssh-pref, debug image: Tailscale SSH off"
+rm -f "$S/debug-ssh"
+sshpref "" NoState Running; check "$?/$(calls)" "0/set --ssh=true;" "ssh-pref: waits for tailscaled to get there"
+sshpref NeedsLogin; check "$?/$(calls)" "0/" "ssh-pref: a node that is not logged in is left alone"
+sshpref ""; check "$?/$(calls)" "0/" "ssh-pref: a tailscaled that never answers: gives up, succeeds"
+: > "$S/set-fails"; sshpref Running; check "$?/$(grep -c . "$S/calls")" "0/5" "ssh-pref: a set that fails is tried again, and never fails the unit"
+rm -f "$S/set-fails"
+OVU="$HERE/../overlay/etc/systemd/system"
+grep -q -x 'ExecStartPost=-/usr/bin/systemctl start --no-block alnasl-tailscale-ssh.service' "$OVU/alnasl-tailscale.service" \
+  && grep -q -x 'ConditionPathExists=/var/lib/alnasl-tailscale/enabled' "$OVU/alnasl-tailscale-ssh.service" && ! grep -q '^\[Install\]' "$OVU/alnasl-tailscale-ssh.service" \
+  && ok "every start of tailscaled asks for the preference without waiting; opted-in boxes only; nothing else starts it" || bad "alnasl-tailscale-ssh unit wiring"
+
 echo
 if [ $fails -eq 0 ]; then echo "all scripts checks passed"; else echo "$fails failed"; fi
 exit $((fails > 0))

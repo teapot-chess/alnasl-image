@@ -1816,7 +1816,7 @@ defmodule AlnaslSetup.ServerTest do
       assert Enum.map(d["sections"], & &1["id"]) == ~w(wifi network role services kiosk memory updates)
       assert d["sections"] |> Enum.find(&(&1["id"] == "kiosk")) |> Map.get("text") =~ "browser heartbeat: never"
       j = json("/api/diag/journals")
-      assert length(j["journals"]) == 25
+      assert length(j["journals"]) == 28
     end
 
     test "v7.7: /logs is a page, /api/logs the stylus menu's Last logs with its level filter" do

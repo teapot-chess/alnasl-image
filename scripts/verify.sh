@@ -218,8 +218,18 @@ grep -q -- '--ssh' $R/usr/local/sbin/alnasl-tailscale && grep -q -- '--netfilter
   && ! grep -q -i -E 'auth-?key|tskey' $R/usr/local/sbin/alnasl-tailscale $R/etc/systemd/system/alnasl-tailscale.service \
   && ok "alnasl-tailscale: Tailscale SSH, our own firewall, no auth key anywhere" || bad "alnasl-tailscale flags or an auth key"
 # v7.7.3: Tailscale SSH everywhere but in a debug image, where the image's own sshd answers 22 on the tailnet address.
-grep -q -F -x '  ssh_flag=--ssh' $R/usr/local/sbin/alnasl-tailscale && grep -q -F -x '  [ -e /etc/alnasl/debug-ssh ] && ssh_flag=--ssh=false' $R/usr/local/sbin/alnasl-tailscale \
-  && grep -q -F 'up "$ssh_flag"' $R/usr/local/sbin/alnasl-tailscale && ok "alnasl-tailscale: --ssh, and --ssh=false only with /etc/alnasl/debug-ssh" || bad "alnasl-tailscale: the ssh flag"
+grep -q -F -x 'ssh_flag() { if [ -e "$DEBUG_FLAG" ]; then echo --ssh=false; else echo --ssh=true; fi; }' $R/usr/local/sbin/alnasl-tailscale \
+  && grep -q -F -x 'DEBUG_FLAG=${ALNASL_TS_DEBUG_FLAG:-/etc/alnasl/debug-ssh}' $R/usr/local/sbin/alnasl-tailscale \
+  && grep -q -F 'up "$(ssh_flag)"' $R/usr/local/sbin/alnasl-tailscale && grep -q -F -x '  want=$(ssh_flag)' $R/usr/local/sbin/alnasl-tailscale \
+  && ok "alnasl-tailscale: --ssh=true, and --ssh=false only with /etc/alnasl/debug-ssh, at login and at every start" || bad "alnasl-tailscale: the ssh flag"
+# v7.7.4: and said again after every start of tailscaled (the preference is on /data and outlives the image).
+TSU=$R/etc/systemd/system/alnasl-tailscale-ssh.service
+grep -q -x 'ExecStartPost=-/usr/bin/systemctl start --no-block alnasl-tailscale-ssh.service' $R/etc/systemd/system/alnasl-tailscale.service \
+  && grep -q -x 'ConditionPathExists=/var/lib/alnasl-tailscale/enabled' $TSU && grep -q -x 'After=alnasl-tailscale.service' $TSU \
+  && grep -q -x 'ExecStart=/usr/local/sbin/alnasl-tailscale ssh-pref' $TSU && ! grep -q '^\[Install\]' $TSU && [ -x $R/usr/bin/systemctl ] \
+  && ok "alnasl-tailscale-ssh: after every start of tailscaled, without waiting; opted-in only; no [Install]" || bad "alnasl-tailscale-ssh wiring"
+# the bundled binary knows the command and the flag (daemon not needed for its help)
+chroot $R /usr/local/bin/tailscale set --help 2>&1 | grep -q -- '--ssh=false' && ok "the bundled tailscale has 'set --ssh' / '--ssh=false'" || bad "the bundled tailscale: no set --ssh"
 ts=$(ls -A $R/var/lib/alnasl-tailscale 2>/dev/null; ls $R/usr/bin/tailscale* $R/usr/sbin/tailscale* $R/etc/systemd/system/tailscale* $R/usr/lib/systemd/system/tailscale* $B/tailscale* 2>/dev/null)
 [ -z "$ts" ] && ok "no Tailscale flag, state or key in the image; no other Tailscale unit" || bad "Tailscale pieces: $ts"
 grep -q 'alnasl-tailscale' $R/usr/local/sbin/alnasl-data && ok "alnasl-data keeps /var/lib/alnasl-tailscale on the data partition" || bad "alnasl-data has no /var/lib/alnasl-tailscale"
@@ -376,7 +386,7 @@ pyf=$(find $R/usr/local $R/etc/systemd $R/usr/share/alnasl -type f 2>/dev/null |
         [ "$(head -c 2 "$f" | tr -d '\0')" = '#!' ] && head -n 1 "$f" | grep -q -a python && echo "${f#$R}"
       done)
 [ -z "$pyf" ] && ok "no .py file and no python #! script in /usr/local, /etc/systemd, /usr/share/alnasl" || bad "python left: $(echo $pyf)"
-for s in alnasl-setup alnasl-kiosk alnasl-kiosk-load alnasl-firstboot alnasl-pin alnasl-wifi-setup alnasl-os-update alnasl-reset alnasl-data alnasl-mode alnasl-sound alnasl-firewall alnasl-cmdline-check alnasl-bootdiag alnasl-lowmem alnasl-memlog; do bash -n $R/usr/local/sbin/$s && ok "bash -n $s" || bad "bash -n $s"; done
+for s in alnasl-setup alnasl-kiosk alnasl-kiosk-load alnasl-firstboot alnasl-pin alnasl-wifi-setup alnasl-os-update alnasl-reset alnasl-data alnasl-mode alnasl-sound alnasl-firewall alnasl-cmdline-check alnasl-bootdiag alnasl-lowmem alnasl-memlog alnasl-netwatch alnasl-tailscale; do bash -n $R/usr/local/sbin/$s && ok "bash -n $s" || bad "bash -n $s"; done
 echo "       vconsole.conf: $(cat $R/etc/vconsole.conf 2>/dev/null)"
 for k in be-latin1 fr-latin9 nl us-acentos de-latin1-nodeadkeys us uk es it pt-latin1; do
   f=$(find $R/usr/share/keymaps $R/usr/lib/kbd $R/lib/kbd -name "$k.map*" 2>/dev/null | head -n 1); [ -n "$f" ] && ok "keymap $k" || bad "keymap $k missing"
@@ -1106,7 +1116,7 @@ done
 s=$(chroot $R systemctl is-enabled dnsmasq.service 2>&1 | tail -1); [ "$s" = masked ] && ok "stock dnsmasq.service masked (it would answer on Ethernet)" || bad "dnsmasq.service: $s"
 H=$SU/alnasl-hotspot.service
 grep -q '^RequiresMountsFor=/boot/efi' $H && grep -q '^After=.*alnasl-firewall.service' $H && grep -q '^After=.*alnasl-data.service' $H && grep -q '^After=.*wpa_supplicant@wlan0.service' $H \
-  && grep -q '^After=.*systemd-networkd.service' $H && grep -q "^ExecStopPost=/opt/alnasl-setup/bin/alnasl_setup eval 'AlnaslSetup.CLI.main()' -- hotspot --stop$" $H && ok "alnasl-hotspot: after the boot partition, data, firewall, networkd and the supplicant; gives wlan0 back when it stops" || bad "alnasl-hotspot.service ordering"
+  && grep -q '^After=.*systemd-networkd.service' $H && grep -q -F -x "ExecStopPost=/bin/sh -c 'if [ -e /run/alnasl-hotspot/radio ] || [ -e /run/alnasl-hotspot/active ] || [ -e /run/systemd/network/05-alnasl-hotspot.network ]; then exec /opt/alnasl-setup/bin/alnasl_setup eval \"AlnaslSetup.CLI.main()\" -- hotspot --stop; fi'" $H && ok "alnasl-hotspot: after the boot partition, data, firewall, networkd and the supplicant; gives wlan0 back when it stops" || bad "alnasl-hotspot.service ordering"
 grep -q '^After=alnasl-hotspot-ap.service' $SU/alnasl-hotspot-dns.service && grep -q '^Requires=alnasl-hotspot-ap.service' $SU/alnasl-hotspot-dns.service \
   && grep -q '^After=alnasl-hotspot-ap.service' $SU/alnasl-portal.service && ok "DNS/DHCP and the page come after (and need) the access point" || bad "hotspot unit order"
 P=$SU/alnasl-portal.service
@@ -1329,6 +1339,29 @@ done
 ! grep -q 'langToggle()' $J && grep -q '^const NL_PAGES = \["/compact", "/nunki", "/settings/screens", "/liveboards"\];' $J \
   && grep -q '^    LANG = S.lang === "nl" && NL_PAGES.includes(p) && roleNow() === "nunki" ? "nl" : "en";' $J \
   && ok "app.js: English only, but for the nunki panel's own pages (Dutch when its Language tile says so)" || bad "app.js language rule"
+
+echo "== v7.7.4: nothing idle stays resident (docs/on-demand.md)"
+SU=$R/etc/systemd/system; SK=$SU/alnasl-setup.socket
+[ "$(grep -c '^Listen' $SK 2>/dev/null)" = 1 ] && grep -q -x 'ListenStream=127.0.0.1:4041' $SK && ok "alnasl-setup.socket: one listener, 127.0.0.1:4041, nothing else" || bad "alnasl-setup.socket: $(grep '^Listen' $SK | tr '\n' ' ')"
+[ "$(find $SU -maxdepth 1 -name 'alnasl*.socket' | wc -l)" = 1 ] && ok "no other socket unit of ours" || bad "more sockets: $(find $SU -maxdepth 1 -name 'alnasl*.socket')"
+for u in alnasl-setup.socket alnasl-setup.service alnasl-netwatch.service alnasl-hotspot-start.path alnasl-hotspot.service; do
+  s=$(chroot $R systemctl is-enabled $u 2>&1 | tail -1); [ "$s" = enabled ] && ok "$u enabled" || bad "$u: $s"
+done
+F=$SU/alnasl-setup.service
+grep -q -x 'Requires=alnasl-setup.socket' $F && grep -q -x 'After=alnasl-setup.socket' $F && grep -q -x 'Environment=ALNASL_SETUP_IDLE_SECONDS=300' $F \
+  && grep -q -x 'Restart=on-failure' $F && grep -q -x 'KillMode=process' $F && ok "alnasl-setup: takes the socket's descriptor, stops after 300 idle seconds, stays down after that, leaves tailscale up running" || bad "alnasl-setup.service on-demand settings"
+F=$SU/alnasl-hotspot.service
+grep -q -x 'Restart=on-failure' $F && grep -q -x 'Wants=alnasl-netwatch.service alnasl-hotspot-start.path' $F && ok "alnasl-hotspot: may retire; pulls in what starts it again" || bad "alnasl-hotspot.service on-demand settings"
+F=$SU/alnasl-netwatch.service
+[ -x $R/usr/local/sbin/alnasl-netwatch ] && chroot $R bash -n /usr/local/sbin/alnasl-netwatch && grep -q -x 'Restart=always' $F && grep -q -x 'StartLimitIntervalSec=0' $F && grep -q -x 'OOMScoreAdjust=-900' $F \
+  && ok "alnasl-netwatch: bash -n; restarts for ever, protected from the OOM killer" || bad "alnasl-netwatch unit or script"
+grep -q -x 'PathExists=/run/alnasl-hotspot/start' $SU/alnasl-hotspot-start.path && grep -q -x 'Unit=alnasl-hotspot.service' $SU/alnasl-hotspot-start.path && ok "alnasl-hotspot-start.path: the screen's 'start it now' starts the daemon" || bad "alnasl-hotspot-start.path"
+for c in ip wpa_cli timeout grep sed; do chroot $R sh -c "command -v $c" >/dev/null 2>&1 || bad "alnasl-netwatch needs $c, which the image lacks"; done
+grep -q -- '-v /run/alnasl-screen:/opt/kiosk-ext/live:ro' $R/usr/local/sbin/alnasl-kiosk && ok "alnasl-kiosk: the box's screen state is the extension's live/, read-only" || bad "alnasl-kiosk: no live/ mount"
+docker run --rm --platform linux/arm64 --entrypoint sh alnasl-kiosk:latest -c 'test -d /opt/kiosk-ext/live && grep -q "if ! menu_open || curl" /kiosk.sh && grep -q "live/\" + name" /opt/kiosk-ext/bg.js && ! grep -B6 "identify.js" /opt/kiosk-ext/manifest.json | grep -q -E "localhost:(4040|4050|4061)/"' \
+  && ok "kiosk image: live/ there; the watchdog, the status line and identify leave an idle menu server alone" || bad "kiosk image is not the 7.7.4 one (rebuild it)"
+grep -q 'alnasl-netwatch.service alnasl-setup.socket alnasl-setup.service 2>/dev/null' $R/usr/local/sbin/alnasl-reset \
+  && ok "alnasl-reset stops the watcher and the socket, so nothing comes back while it erases" || bad "alnasl-reset does not stop the socket and the watcher"
 
 echo "== sizes"
 df -h $R | tail -1

@@ -9,14 +9,17 @@
 case "${1:-run}" in
   status)
     if [ -f /var/lib/alnasl-setup/done ]; then echo "setup: done"; else echo "setup: not done"; fi
-    systemctl is-active alnasl-setup.service
-    curl -fsS --max-time 3 http://127.0.0.1:4041/healthz && echo
+    # v7.7.4: the socket listens all the time; the server itself stops when idle ("inactive" is fine), and the
+    # request below starts it again, which can take a while on a Pi 3
+    echo "socket: $(systemctl is-active alnasl-setup.socket)"
+    echo "server: $(systemctl is-active alnasl-setup.service)"
+    curl -fsS --max-time 90 http://127.0.0.1:4041/healthz && echo
     ;;
   run | "")
-    systemctl enable --now alnasl-setup.service
+    systemctl enable --now alnasl-setup.socket alnasl-setup.service
     # Wait for the server, then mark setup as not done and bring the kiosk up.
-    for _ in $(seq 1 20); do curl -fsS -o /dev/null --max-time 2 http://127.0.0.1:4041/healthz && break; sleep 1; done
-    curl -fsS -X POST -H 'X-Alnasl-Setup: 1' -H 'Content-Type: application/json' -d '{}' \
+    for _ in $(seq 1 20); do curl -fsS -o /dev/null --max-time 30 http://127.0.0.1:4041/healthz && break; sleep 1; done
+    curl -fsS --max-time 60 -X POST -H 'X-Alnasl-Setup: 1' -H 'Content-Type: application/json' -d '{}' \
       http://127.0.0.1:4041/api/reopen >/dev/null || { echo "alnasl-setup: the settings server does not answer" >&2; exit 1; }
     systemctl enable alnasl-kiosk.service
     systemctl restart --no-block alnasl-kiosk.service

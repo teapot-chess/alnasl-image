@@ -501,6 +501,58 @@ defmodule AlnaslSetup.HotspotTest do
       refute File.exists?(run_dir("active"))
     end
 
+    test "v7.7.4: the radio mark is there while wlan0 is the hotspot's, and the setup server is woken", %{net: net} do
+      Agent.update(net, &%{&1 | wlan: ["10.42.0.1"]})
+      s = start()
+      {{s, _}, _} = with_io(fn -> Hotspot.iterate(s) end)
+      assert File.exists?(run_dir("radio"))
+      assert ["systemctl", "start", "--no-block", "alnasl-setup.service"] in Box.ran()
+      with_io(fn -> Hotspot.client_mode(s) end)
+      refute File.exists?(run_dir("radio"))
+    end
+
+    test "v7.7.4: a run that died with only the radio mark left behind gives wlan0 back" do
+      Box.put("/run/alnasl-hotspot/radio", "")
+      with_io(fn -> Hotspot.startup(Hotspot.new_state()) end)
+      refute File.exists?(run_dir("radio"))
+      assert ["systemctl", "restart", "wpa_supplicant@wlan0.service"] in Box.ran()
+    end
+
+    test "v7.7.4: on Ethernet past the window it retires after a minute, and touches nothing doing so", %{net: net} do
+      Box.put("/proc/uptime", "1000.00 400.00
+")
+      Box.put("/sys/class/net/eth0/carrier", "1
+")
+      Box.put("/run/alnasl-hotspot/watch", "999
+")
+      Agent.update(net, &%{&1 | eth: ["192.168.1.5"]})
+      s = start()
+      {{s, _}, _} = with_io(fn -> Hotspot.iterate(s) end)
+      refute s.retire
+      assert s.idle_since
+      assert File.exists?(run_dir("had-network"))
+      {{s, _}, _} = with_io(fn -> Hotspot.iterate(%{s | idle_since: s.idle_since - 61}) end)
+      assert s.retire
+      refute Enum.any?(Box.ran(), &match?(["systemctl", "restart" | _], &1))
+      refute Enum.any?(Box.ran(), &match?(["ip", "-4", "addr", "flush" | _], &1))
+
+      me = self()
+      Application.put_env(:alnasl_setup, :hotspot_exit, fn -> send(me, :retired) end)
+      on_exit(fn -> Application.delete_env(:alnasl_setup, :hotspot_exit) end)
+      with_io(fn -> Hotspot.handle_info(:tick, %{s | idle_since: Sys.now() - 61}) end)
+      assert_received :retired
+      refute_received :tick
+    end
+
+    test "v7.7.4: HOTSPOT=off leaves a mark, so the watcher does not start it for a lost network" do
+      Box.put(@boot_file, "PASSWORD=Kp7xR3mQ2w
+HOTSPOT=off
+")
+      s = start()
+      with_io(fn -> Hotspot.iterate(s) end)
+      assert File.exists?(run_dir("disabled"))
+    end
+
     test "--stop puts wlan0 back in client mode and says so in the status", %{net: net} do
       Agent.update(net, &%{&1 | wlan: ["10.42.0.1"]})
       s = start()
@@ -630,6 +682,130 @@ defmodule AlnaslSetup.HotspotTest do
       File.ln_s!(target, run_dir("join.json"))
       assert Hotspot.take_join() == nil
       assert File.exists?(target)
+    end
+  end
+
+  # ------------------------------------------------- v7.7.4: the daemon retires ---
+  describe "retirable?/3 (the daemon stops when there is nothing to do)" do
+    setup do
+      Box.root!()
+      Box.put("/run/alnasl-hotspot/watch", "995
+")
+      Box.put("/proc/uptime", "1000.00 1.0
+")
+      now = 10_000.0
+      # 1000 s after boot, a Wi-Fi client
+      %{now: now, s: %Hotspot{boot: now - 1000, reason: "wifi_client", password: "Kp7xR3mQ2w", had_network: true}}
+    end
+
+    test "a Wi-Fi client, Ethernet, or switched off, past the first ten minutes", %{s: s, now: now} do
+      for r <- ["wifi_client", "ethernet", "disabled", "no_wlan"],
+          do: assert(Hotspot.retirable?(%{s | reason: r}, now, false), r)
+    end
+
+    test "never while there is something to decide", %{s: s, now: now} do
+      for r <- [
+            "no_network",
+            "waiting",
+            "boot_grace",
+            "hold",
+            "probe",
+            "linger",
+            "ethernet_window",
+            "joining",
+            "starting"
+          ],
+          do: refute(Hotspot.retirable?(%{s | reason: r}, now, false), r)
+    end
+
+    test "not with the access point up, a hold after a failed join, or something waiting", %{s: s, now: now} do
+      refute Hotspot.retirable?(%{s | ap_on: true}, now, false)
+      refute Hotspot.retirable?(%{s | hold_until: now + 1}, now, false)
+      refute Hotspot.retirable?(s, now, true)
+    end
+
+    test "not inside the Ethernet window: what depends on the time since boot has happened first", %{s: s, now: now} do
+      Box.put("/run/alnasl-hotspot/watch", "595
+")
+      Box.put("/proc/uptime", "599.00 1.0
+")
+      refute Hotspot.retirable?(s, now, false)
+      Box.put("/run/alnasl-hotspot/watch", "601
+")
+      Box.put("/proc/uptime", "601.00 1.0
+")
+      assert Hotspot.retirable?(s, now, false)
+    end
+
+    test "NTP setting the clock after boot (a Pi has none of its own) changes nothing", %{s: s, now: now} do
+      # `boot` was worked out with the old clock; the wall clock has since jumped two days either way
+      assert Hotspot.retirable?(s, now + 172_800, false)
+      assert Hotspot.retirable?(%{s | boot: now + 172_800}, now, false)
+    end
+
+    test "an unreadable uptime keeps the daemon", %{s: s, now: now} do
+      File.rm!(Sys.path("/proc/uptime"))
+      refute Hotspot.retirable?(s, now, false)
+    end
+
+    test "not without a live watcher: then the box behaves as before 7.7.4", %{s: s, now: now} do
+      Box.put("/run/alnasl-hotspot/watch", "900
+")
+      refute Hotspot.retirable?(s, now, false)
+      Box.put("/run/alnasl-hotspot/watch", "rubbish
+")
+      refute Hotspot.retirable?(s, now, false)
+      File.rm!(Sys.path("/run/alnasl-hotspot/watch"))
+      refute Hotspot.retirable?(s, now, false)
+    end
+
+    test "without a password (the boot partition failed) a box without wlan0 keeps the daemon", %{s: s, now: now} do
+      refute Hotspot.retirable?(%{s | reason: "no_wlan", password: nil}, now, false)
+    end
+  end
+
+  describe "a later run of the daemon in the same boot" do
+    setup do
+      Box.root!()
+      Box.put("/proc/uptime", "5000.00 1.0
+")
+      :ok
+    end
+
+    test "after a network: counts from when the watcher saw it go, so five minutes of grace, not an instant hotspot" do
+      Box.put("/run/alnasl-hotspot/had-network", "")
+      Box.put("/run/alnasl-hotspot/lost-since", "4990
+")
+      s = Hotspot.new_state()
+      assert s.had_network
+      assert_in_delta s.no_net_since - s.boot, 4990.0, 0.5
+      assert_in_delta Hotspot.starts_at(%{s | reason: "waiting"}) - Sys.now(), 290.0, 2.0
+    end
+
+    test "after a network, with it still there: counts from now" do
+      Box.put("/run/alnasl-hotspot/had-network", "")
+      s = Hotspot.new_state()
+      assert_in_delta s.no_net_since, Sys.now(), 2.0
+    end
+
+    test "a lost-since from the future is not believed" do
+      Box.put("/run/alnasl-hotspot/had-network", "")
+      Box.put("/run/alnasl-hotspot/lost-since", "999999
+")
+      assert Hotspot.new_state().no_net_since <= Sys.now()
+    end
+
+    test "never had one: counts from the boot, as on a first run, whatever the watcher says" do
+      Box.put("/run/alnasl-hotspot/lost-since", "4990
+")
+      s = Hotspot.new_state()
+      refute s.had_network
+      assert s.no_net_since == s.boot
+    end
+
+    test "the last join is still told to the page" do
+      Box.put("/run/alnasl-hotspot/status.json", ~s({"last_join": {"ok": true, "ssid": "Hall"}}))
+      assert Hotspot.new_state().last_join == %{"ok" => true, "ssid" => "Hall"}
     end
   end
 

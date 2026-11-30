@@ -39,7 +39,7 @@ step 1 "stopping the box's app, the screen and the updaters"
 systemctl stop alnasl-os-update.timer alnasl-os-update.service alnasl-update.path alnasl-update.service \
   alnasl-system-update.service alnasl-system-update-check.service 2>/dev/null
 systemctl stop alnasl-kiosk.service alnasl.service arkab.service polis.service nunki.service cups.service \
-  arkab-update.path polis-update.path nunki-update.path alnasl-setup.service 2>/dev/null
+  arkab-update.path polis-update.path nunki-update.path alnasl-netwatch.service alnasl-setup.socket alnasl-setup.service 2>/dev/null
 $SPLASH --once
 
 # The slot's own settings (read before /data is mounted, so they live in the slot): back to the image's.
@@ -48,7 +48,7 @@ for f in etc/vconsole.conf etc/hostname; do
 done
 # What the services page may have switched off comes back on, as on a new box (an alnasl box: the role
 # file goes with the data, and alnasl-mode switches the other roles' units off at the next boot).
-systemctl enable alnasl.service alnasl-update.path alnasl-kiosk.service alnasl-setup.service alnasl-os-update.timer >/dev/null 2>&1
+systemctl enable alnasl.service alnasl-update.path alnasl-kiosk.service alnasl-setup.service alnasl-setup.socket alnasl-os-update.timer >/dev/null 2>&1
 
 if mountpoint -q $DATA && [ "$(cat /run/alnasl-data/state 2>/dev/null | cut -c1-3)" = "ok:" ]; then
   step 2 "marking the data partition to be emptied at the restart"

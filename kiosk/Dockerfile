@@ -19,6 +19,8 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/* /usr/share/doc/* /usr/share/man/* /usr/share/locale/*
 
 COPY ext /opt/kiosk-ext
+# v7.7.4: alnasl-kiosk mounts the box's /run/alnasl-screen here, read-only; the extension reads it as its own files.
+RUN mkdir -p /opt/kiosk-ext/live
 COPY policies.json /etc/chromium/policies/managed/alnasl-kiosk.json
 COPY kiosk.sh /kiosk.sh
 COPY kiosk-res.sh /usr/local/bin/kiosk-res

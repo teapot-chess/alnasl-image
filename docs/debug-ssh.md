@@ -20,6 +20,9 @@ the one exception, for testing only.
 - (v7.7.3) In a debug image `alnasl-tailscale` runs `tailscale up --ssh=false`: tailscaled would otherwise answer
   port 22 of the tailnet address itself (Tailscale SSH), and the tailnet's SSH ACL would decide instead of the
   debug key. Every other image keeps Tailscale SSH (docs/remote-access.md).
+- (v7.7.4) The same is said again with `tailscale set` after every start of tailscaled, because the preference is
+  saved on the data partition and outlives the image: updating a debug box to a normal image turns Tailscale SSH
+  back on at its first boot (before 7.7.4 it stayed off, with sshd gone too), and the other way round turns it off.
 - `/etc/alnasl/image-release` gets `DEBUG_SSH=1`. `ALNASL_VERSION` stays a plain version (the updater parses
   it); the file name says the rest: copy it as `photon-alnasl-v7.4-spi-debugssh.img.xz` or similar.
 - `verify.sh` prints a loud DEBUG SSH IMAGE banner and checks the opposite of a normal build: sshd enabled, the
@@ -47,7 +50,8 @@ slot. A normal image of the SAME version is not installed (an update must be new
 the version that is about to be followed. The debug slot stays on the card as the fallback until the update after
 that overwrites it.
 
-Without any reflash: every normal image since 7.5 has Tailscale SSH. Remote access > Start, and the login link
+Without any reflash: every normal image since 7.5 has Tailscale SSH (7.7.4 and later also after an update from a
+debug image). Remote access > Start, and the login link
 opened and approved by the person who wants to get in makes the box that person's machine in their tailnet:
 `tailscale ssh root@<box>` then works with Tailscale's own checks, and Leave undoes all of it.
 

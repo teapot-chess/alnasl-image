@@ -53,8 +53,14 @@
   }
   var back = button(true), menu = button(false), sp = document.createElement("div");
   sp.style.cssText = "flex:1";
-  back.addEventListener("click", goBack);
-  menu.addEventListener("click", function () { location.href = MENU; });
+  // v7.7.4: the menu server may be asleep and take a few seconds on a Pi 3: the button that was tapped says so.
+  function slow(b) {
+    setTimeout(function () { b.textContent = lang === "nl" ? "Even geduld…" : "One moment…"; }, 600);
+    setTimeout(labels, 30000);
+  }
+  window.addEventListener("pageshow", function () { labels(); });
+  back.addEventListener("click", function () { slow(back); goBack(); });
+  menu.addEventListener("click", function () { slow(menu); location.href = MENU; });
   bar.appendChild(back); bar.appendChild(sp); bar.appendChild(menu);
   root.appendChild(bar);
 

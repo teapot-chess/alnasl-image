@@ -112,7 +112,7 @@ defmodule AlnaslSetup.DiagTest do
 
       assert Enum.all?(info["checks"], &(&1["id"] in ~w(driver hardware firmware interface link supplicant)))
       assert info["generated"] =~ ~r/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d [+-]\d{4}$/
-      assert length(jl) == 25
+      assert length(jl) == 28
       assert List.last(jl)["unit"] == "kernel (Wi-Fi, cfg80211, mmc)"
       assert Enum.at(jl, 12)["unit"] == "wpa_supplicant@wlan0.service + syslog tag wpa_supplicant"
     end
@@ -310,7 +310,7 @@ defmodule AlnaslSetup.DiagTest do
       assert Enum.take(n, 6) == ["journalctl", "--no-pager", "-n", "200", "-o", "json"]
       refute "-p" in n
       assert "alnasl.service" in n and "alnasl-setup.service" in n
-      assert Enum.count(n, &(&1 == "-u")) == 24
+      assert Enum.count(n, &(&1 == "-u")) == 27
       assert Enum.drop_while(Diag.recent_logs_argv("warning"), &(&1 != "-p")) |> Enum.take(2) == ["-p", "warning"]
       assert Enum.drop_while(Diag.recent_logs_argv("error"), &(&1 != "-p")) |> Enum.take(2) == ["-p", "err"]
       assert Diag.recent_logs_argv("rm -rf") == n

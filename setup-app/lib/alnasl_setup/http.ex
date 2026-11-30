@@ -38,27 +38,36 @@ defmodule AlnaslSetup.Http do
 
   @doc """
   Options: `:ip` (tuple), `:port`, `:handler`, `:server` (Server header), `:idle_timeout` (ms),
-  `:max_body` (bytes), `:backlog`, `:log` (fn method, path, status -> any).
+  `:max_body` (bytes), `:backlog`, `:log` (fn method, path, status -> any), and `:fd`: a listening socket
+  inherited from systemd, used instead of `:ip` and `:port`.
   """
   def start_link(opts) do
     parent = self()
+    # [1]: connections open now; [2]: when a request was last received or answered (monotonic ms)
+    stats = :atomics.new(2, signed: true)
+    touch(stats)
 
     pid =
       spawn_link(fn ->
         listen = [
           :binary,
           active: false,
-          reuseaddr: true,
-          ip: Keyword.fetch!(opts, :ip),
           backlog: Keyword.get(opts, :backlog, 64),
           packet: :http_bin,
           packet_size: 16_384
         ]
 
-        case :gen_tcp.listen(Keyword.fetch!(opts, :port), listen) do
+        {port, listen} =
+          case Keyword.get(opts, :fd) do
+            # bound and listening already: no address and no port, or it would be bound a second time
+            fd when is_integer(fd) -> {0, [fd: fd] ++ listen}
+            nil -> {Keyword.fetch!(opts, :port), [reuseaddr: true, ip: Keyword.fetch!(opts, :ip)] ++ listen}
+          end
+
+        case :gen_tcp.listen(port, listen) do
           {:ok, ls} ->
             send(parent, {self(), :listening, :inet.port(ls)})
-            accept_loop(ls, opts)
+            accept_loop(ls, Keyword.put(opts, :stats, stats))
 
           {:error, reason} ->
             send(parent, {self(), :failed, reason})
@@ -67,7 +76,9 @@ defmodule AlnaslSetup.Http do
 
     receive do
       {^pid, :listening, {:ok, port}} ->
-        :persistent_term.put({__MODULE__, Keyword.get(opts, :id, __MODULE__)}, port)
+        id = Keyword.get(opts, :id, __MODULE__)
+        :persistent_term.put({__MODULE__, id}, port)
+        :persistent_term.put({__MODULE__, id, :listener}, {pid, stats})
         {:ok, pid}
 
       {^pid, :failed, reason} ->
@@ -80,10 +91,57 @@ defmodule AlnaslSetup.Http do
   @doc "The port the server with this `:id` listens on (tests start them on port 0)."
   def port(id \\ __MODULE__), do: :persistent_term.get({__MODULE__, id}, nil)
 
+  defp listener(id), do: :persistent_term.get({__MODULE__, id, :listener})
+
+  @doc "How many connections the server with this `:id` has open."
+  def open_connections(id), do: :atomics.get(elem(listener(id), 1), 1)
+
+  @doc "Milliseconds since it last received or answered a request (or started)."
+  def idle_ms(id), do: System.monotonic_time(:millisecond) - :atomics.get(elem(listener(id), 1), 2)
+
+  @doc """
+  Takes no more connections until `resume/1`. `{:ok, open}`: how many are open now, which cannot grow any
+  more; new ones wait in the socket's queue. `:timeout` if the listener does not answer.
+  """
+  def drain(id, timeout \\ 3000) do
+    {pid, _} = listener(id)
+    ref = make_ref()
+    send(pid, {:drain, self(), ref})
+
+    receive do
+      {^ref, :drained, open} -> {:ok, open}
+    after
+      timeout -> :timeout
+    end
+  end
+
+  def resume(id) do
+    send(elem(listener(id), 0), :resume)
+    :ok
+  end
+
+  defp touch(stats), do: :atomics.put(stats, 2, System.monotonic_time(:millisecond))
+
+  # accept with a limit, so that a drain is heard between two connections
   defp accept_loop(ls, opts) do
-    case :gen_tcp.accept(ls) do
+    stats = opts[:stats]
+
+    receive do
+      {:drain, from, ref} ->
+        send(from, {ref, :drained, :atomics.get(stats, 1)})
+
+        receive do
+          :resume -> :ok
+        end
+    after
+      0 -> :ok
+    end
+
+    case :gen_tcp.accept(ls, 500) do
       {:ok, sock} ->
-        pid = spawn(fn -> receive(do: (:go -> conn_loop(sock, opts))) end)
+        :atomics.add(stats, 1, 1)
+        touch(stats)
+        pid = spawn(fn -> receive(do: (:go -> serve(sock, opts))) end)
         :ok = :gen_tcp.controlling_process(sock, pid)
         send(pid, :go)
         accept_loop(ls, opts)
@@ -96,11 +154,19 @@ defmodule AlnaslSetup.Http do
     end
   end
 
+  defp serve(sock, opts) do
+    conn_loop(sock, opts)
+  after
+    :atomics.sub(opts[:stats], 1, 1)
+  end
+
   defp conn_loop(sock, opts) do
     idle = Keyword.get(opts, :idle_timeout, 120_000)
 
     case read_request(sock, idle, Keyword.get(opts, :max_body, 1_000_000)) do
       {:ok, req, keep?} ->
+        touch(opts[:stats])
+
         {status, headers, body, close?} =
           try do
             normalize(Keyword.fetch!(opts, :handler).(req))
@@ -112,6 +178,7 @@ defmodule AlnaslSetup.Http do
 
         close? = close? or not keep? or req.body == :too_large
         send_response(sock, req.method, status, headers, body, close?, opts)
+        touch(opts[:stats])
         if log = opts[:log], do: log.(req.method, req.target, status)
         if close?, do: :gen_tcp.close(sock), else: conn_loop(sock, opts)
 

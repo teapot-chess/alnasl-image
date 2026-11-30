@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Alnasl kiosk helpers",
-  "version": "7.7.3",
+  "version": "7.7.4",
   "description": "Menu button, on-screen keyboard for every text field, touch tuning for the box's own app (Alnasl, Arkab, Polis or Nunki) on the hall box, a Back bar on every other web page, and the boot screen's fade-in and hand-over.",
   "permissions": [
     "webNavigation",
@@ -136,10 +136,7 @@
     },
     {
       "matches": [
-        "http://localhost:4040/*",
         "http://localhost:4041/*",
-        "http://localhost:4050/*",
-        "http://localhost:4061/*",
         "http://localhost:4062/*"
       ],
       "js": [

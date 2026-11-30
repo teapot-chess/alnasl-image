@@ -1,7 +1,8 @@
 // v7.5 (docs/nunki-displays.md): "Identify screens" in the screen wizard. For eight seconds every window on the
 // HDMI outputs shows a big number and what that output is for, so whoever stands in the hall can tell which
-// cable is which. The kiosk writes where each window is (/run/alnasl-kiosk/outputs), the menu server hands that
-// over (through the service worker: the menu server sends no CORS headers), and the window that sits at an
+// cable is which. (v7.7.4: only on a nunki box's broadcast and management windows and the menu server's pages:
+// asked every 1.5 s from every app page, it kept the menu server from ever stopping.) The kiosk writes where each
+// window is (/run/alnasl-kiosk/outputs), the menu server hands that over (through the service worker: the menu server sends no CORS headers), and the window that sits at an
 // output's position draws that output's number. The touch panel is its own X screen and is not numbered.
 (function () {
   if (window.top !== window) return;

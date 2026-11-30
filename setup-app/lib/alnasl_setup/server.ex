@@ -2,8 +2,9 @@ defmodule AlnaslSetup.Server do
   @moduledoc """
   Alnasl hall box: settings + first-run wizard backend (was server.py).
 
-  Runs as root, listens on 127.0.0.1:4041 ONLY (never on the LAN). Serves the single-page UI from
-  /usr/local/share/alnasl-setup/www and a small JSON API. Everything it changes on the box goes through
+  Runs as root, listens on 127.0.0.1:4041 ONLY (never on the LAN). Since v7.7.4 the socket is systemd's
+  (alnasl-setup.socket, the same address) and the server stops when idle (`AlnaslSetup.Server.Idle`).
+  Serves the single-page UI from /usr/local/share/alnasl-setup/www and a small JSON API. Everything it changes on the box goes through
   the modules under `AlnaslSetup.Server`; nothing from a request is ever given to a shell (argument lists
   only, input validated first).
 
@@ -19,9 +20,11 @@ defmodule AlnaslSetup.Server do
   alias AlnaslSetup.{Compact, Diag, Http, Json, Lock, SmallScreen, Sys, Wifi}
 
   alias AlnaslSetup.Server.{
+    Activation,
     Box,
     Displays,
     Help,
+    Idle,
     LiveBoards,
     Net,
     Nunki,
@@ -49,7 +52,11 @@ defmodule AlnaslSetup.Server do
 
   # ------------------------------------------------------------------------------------ process --
 
-  @doc "Options: `:port` (default 4041; 0 for a free one, the tests), `:ip` (default 127.0.0.1)."
+  @doc """
+  Options: `:port` (default 4041; 0 for a free one, the tests), `:ip` (default 127.0.0.1). `:fd` is the
+  socket systemd handed over, and `:idle_seconds` how long without work before the server stops (both from
+  the environment on the box; without an inherited socket it never stops).
+  """
   def child_spec(opts) do
     %{id: __MODULE__, start: {__MODULE__, :start_link, [opts]}, type: :supervisor}
   end
@@ -72,22 +79,31 @@ defmodule AlnaslSetup.Server do
       File.chmod!(dir, 0o700)
     end
 
-    children = [
-      State,
-      {
-        Http,
-        # an idle keep-alive connection must not hold a process forever
-        id: __MODULE__,
-        ip: Keyword.get(opts, :ip, {127, 0, 0, 1}),
-        port: Keyword.get(opts, :port, @port),
-        handler: &handle/1,
-        server: "alnasl-setup",
-        idle_timeout: 120_000,
-        max_body: 20_000,
-        backlog: 64,
-        log: &access_log/3
-      }
-    ]
+    fd = Keyword.get_lazy(opts, :fd, &Activation.fd/0)
+    idle = Keyword.get_lazy(opts, :idle_seconds, &Activation.idle_seconds/0)
+
+    http = {
+      Http,
+      # an idle keep-alive connection must not hold a process forever
+      id: __MODULE__,
+      fd: fd,
+      ip: Keyword.get(opts, :ip, {127, 0, 0, 1}),
+      port: Keyword.get(opts, :port, @port),
+      handler: &handle/1,
+      server: "alnasl-setup",
+      idle_timeout: 120_000,
+      max_body: 20_000,
+      backlog: 64,
+      log: &access_log/3
+    }
+
+    # Stopping for want of work only with systemd's socket to start it again (:idle_exit is the tests' way in).
+    stops? = idle > 0 and (fd != nil or Keyword.has_key?(opts, :idle_exit))
+    exit_opt = if f = opts[:idle_exit], do: [exit: f], else: []
+
+    children =
+      [State, http] ++
+        if(stops?, do: [{Idle, [idle_ms: round(idle * 1000), http: __MODULE__] ++ exit_opt}], else: [])
 
     Supervisor.init(children, strategy: :one_for_all, max_restarts: 0)
   end

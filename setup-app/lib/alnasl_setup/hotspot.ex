@@ -27,6 +27,13 @@ defmodule AlnaslSetup.Hotspot do
 
   The password is never logged, never put on a command line, and hostapd is given the derived key only.
 
+  v7.7.4: the daemon is not always running. It starts at every boot and, once the Ethernet window is over and
+  there has been nothing for it to do for a minute (a Wi-Fi client, Ethernet, or `HOTSPOT=off`), it stops
+  itself (`retirable?/3`). `/usr/local/sbin/alnasl-netwatch` starts it again when the network goes, and
+  `alnasl-hotspot-start.path` when the screen asks. It only stops while that watcher's heartbeat is fresh.
+  What a later run must know is in /run: `had-network`, `lost-since` (the watcher writes both too),
+  `disabled`, and `radio` (this daemon has, or may have, taken wlan0 from the supplicant).
+
   The daemon calls the setup server's functions in this very VM (the Python imported `server`): the Wi-Fi
   scan and connect, the saved networks and Arkab's pending join link. They live in `AlnaslSetup.Wifi` and
   `AlnaslSetup.Server`; the application environment key `:hotspot_server` names a module that answers
@@ -54,6 +61,13 @@ defmodule AlnaslSetup.Hotspot do
   @scan_cache @run <> "/scan.json"
   @hostapd_conf @run <> "/hostapd.conf"
   @net_file "/run/systemd/network/05-alnasl-hotspot.network"
+  # v7.7.4 (the head of this file): what outlives one run of the daemon, until the next boot
+  @had_network @run <> "/had-network"
+  @lost_since @run <> "/lost-since"
+  @disabled @run <> "/disabled"
+  @radio @run <> "/radio"
+  # alnasl-netwatch's heartbeat: seconds since boot, written every 10 s
+  @watch @run <> "/watch"
   @iface "wlan0"
   @ap_addr "10.42.0.1"
   @ssid_prefix "Alnasl-setup-"
@@ -80,6 +94,10 @@ defmodule AlnaslSetup.Hotspot do
   # s for an address after the association, on top of the 40 of the Wi-Fi connect
   @join_extra 15
   @tick 3
+  # s there must have been nothing to do before the daemon stops
+  @retire_after 60
+  # s the watcher's heartbeat may be old; older (or none) and the daemon stays
+  @watch_stale 60
 
   defstruct ap_on: false,
             ssid: nil,
@@ -93,7 +111,9 @@ defmodule AlnaslSetup.Hotspot do
             last_probe: 0.0,
             fail_until: 0.0,
             reason: "starting",
-            last_join: nil
+            last_join: nil,
+            idle_since: nil,
+            retire: false
 
   defp log(msg), do: Sys.log("alnasl-hotspot", msg)
 
@@ -519,7 +539,81 @@ defmodule AlnaslSetup.Hotspot do
     now = Sys.now()
     boot = now - Sys.uptime(0.0)
     ensure_run_dir()
-    %__MODULE__{boot: boot, no_net_since: boot}
+    had = exists?(@had_network)
+    lost = lost_at()
+
+    # A boot without a network counts from the boot, as ever. A later run (v7.7.4) after one counts from when
+    # the watcher saw it go, or from now: not from the boot, which would raise the hotspot at once.
+    since =
+      cond do
+        not had -> boot
+        lost -> min(boot + lost, now)
+        true -> now
+      end
+
+    %__MODULE__{boot: boot, no_net_since: since, had_network: had, last_join: previous_join()}
+  end
+
+  defp lost_at do
+    case Float.parse(String.trim(Sys.read(@lost_since))) do
+      {t, _} -> t
+      :error -> nil
+    end
+  end
+
+  # the page says how the last join went, also after the daemon that tried it has stopped
+  defp previous_join do
+    case Json.decode_or_nil(Sys.read(@status, "{}")) do
+      %{"last_join" => %{} = j} -> j
+      _ -> nil
+    end
+  end
+
+  defp mark(path) do
+    ensure_run_dir()
+    File.write!(Sys.path(path), "")
+  end
+
+  # ---------------------------------------------------------------- retiring ---
+  @doc """
+  May the daemon stop now (v7.7.4)? Only past the Ethernet window (so everything that depends on the time
+  since boot has happened), with the access point off, nothing asked or waiting (`pending`), nothing left to
+  decide (`reason`), no hold after a failed join, and with the watcher alive to start it again.
+  """
+  def retirable?(%__MODULE__{} = s, now, pending) do
+    # The kernel's own count, as the watcher's heartbeat is: not `now - s.boot`. A Pi has no clock of its own,
+    # and `boot` was worked out before NTP set the time: after that jump the watcher would look dead for ever
+    # and the daemon would never retire.
+    uptime = Sys.uptime(0.0)
+
+    nothing_to_do =
+      case s.reason do
+        r when r in ["wifi_client", "ethernet", "disabled"] -> true
+        # no wlan0 at all. (No password means the boot partition failed: that run stays.)
+        "no_wlan" -> s.password != nil
+        _ -> false
+      end
+
+    nothing_to_do and not s.ap_on and uptime >= @eth_window and now >= s.hold_until and not pending and
+      watcher_alive?(uptime)
+  end
+
+  defp watcher_alive?(uptime) do
+    case Integer.parse(String.trim(Sys.read(@watch))) do
+      {t, _} -> uptime - t <= @watch_stale
+      :error -> false
+    end
+  end
+
+  defp consider_retiring(s, now) do
+    pending = Enum.any?([srv(:arkab_pending_file), @join_req, @start_req], &exists?/1)
+
+    if retirable?(s, now, pending) do
+      since = s.idle_since || now
+      %{s | idle_since: since, retire: now - since >= @retire_after}
+    else
+      %{s | idle_since: nil, retire: false}
+    end
   end
 
   # -- wlan0, one way or the other ---------------------------------------------------------------
@@ -544,6 +638,7 @@ defmodule AlnaslSetup.Hotspot do
       sysctl(["restart", "wpa_supplicant@#{@iface}.service"])
     end
 
+    File.rm(Sys.path(@radio))
     %{s | ap_on: false}
   end
 
@@ -576,6 +671,9 @@ defmodule AlnaslSetup.Hotspot do
       kind, _ -> log("scan before the hotspot failed: #{kind}")
     end
 
+    # before the supplicant goes: if this daemon dies from here on, the unit's ExecStopPost (and the next run)
+    # must know that wlan0 has to be given back
+    mark(@radio)
     sysctl(["stop", "wpa_supplicant@#{@iface}.service"])
     run(["pkill", "-x", "wpa_supplicant"])
     File.rm(Sys.path("/run/wpa_supplicant/" <> @iface))
@@ -625,6 +723,9 @@ defmodule AlnaslSetup.Hotspot do
 
       File.write!(Sys.path(@active), "#{@iface} #{@ap_addr}\n")
       run(["/usr/local/sbin/alnasl-firewall", "reload"], 60)
+      # v7.7.4: the page's calls go to the setup server, which may have stopped for want of work: wake it now,
+      # so a phone does not have to wait for it to start
+      sysctl(["start", "--no-block", "alnasl-setup.service"])
       s = %{s | ap_on: true, last_probe: Sys.now()}
       log("hotspot #{s.ssid} is on (#{s.reason}); the setup page is http://#{@ap_addr}/")
       {true, s}
@@ -799,7 +900,7 @@ defmodule AlnaslSetup.Hotspot do
   @doc "What a start does before the first iteration: put wlan0 right if an earlier run left the AP up, find the identity."
   def startup(%__MODULE__{} = s) do
     s =
-      if exists?(@active) or exists?(@net_file) do
+      if exists?(@active) or exists?(@net_file) or exists?(@radio) do
         log("a hotspot of an earlier run was still up; put back to client mode first")
         client_mode(s)
       else
@@ -857,6 +958,9 @@ defmodule AlnaslSetup.Hotspot do
           )
 
         s = %{s | off_since: if(reason == "linger", do: s.off_since || now, else: nil), reason: reason}
+        # for a later run of the daemon, and so that the watcher leaves a switched-off hotspot alone
+        if s.had_network and not exists?(@had_network), do: mark(@had_network)
+        if not s.enabled and not exists?(@disabled), do: mark(@disabled)
 
         s =
           cond do
@@ -866,6 +970,7 @@ defmodule AlnaslSetup.Hotspot do
             true -> s
           end
 
+        s = consider_retiring(s, Sys.now())
         status(s)
         {s, @tick * 1000}
     end
@@ -939,11 +1044,21 @@ defmodule AlnaslSetup.Hotspot do
   @impl true
   def handle_info(:tick, s) do
     {s, delay} = iterate(s)
-    Process.send_after(self(), :tick, delay)
+
+    if s.retire do
+      log("nothing to do (#{s.reason}); stopping to give the memory back. alnasl-netwatch starts this again.")
+      # a clean exit: the unit is Restart=on-failure
+      Application.get_env(:alnasl_setup, :hotspot_exit, &exit_clean/0).()
+    else
+      Process.send_after(self(), :tick, delay)
+    end
+
     {:noreply, s}
   end
 
   def handle_info(_other, s), do: {:noreply, s}
+
+  defp exit_clean, do: System.stop(0)
 
   # --------------------------------------------------------------- command line ---
   @doc """

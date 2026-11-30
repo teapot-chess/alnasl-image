@@ -12,6 +12,8 @@
 #   relogin    a new login URL (the old one expired, or nobody scanned it)
 #   leave      tailscale logout, stop, flag and state gone
 #   status     `tailscale status --json`, or {} while it is off
+#   ssh-pref   alnasl-tailscale-ssh.service, after EVERY start of tailscaled: the saved Tailscale SSH preference
+#              is made to match the image that runs (v7.7.4)
 #   pre        alnasl-tailscale.service, before tailscaled: the role's page may listen beyond loopback (the
 #              firewall lets it in on tailscale0 only), the firewall learns that remote access is on
 #   stopped    alnasl-tailscale.service, after tailscaled: all of that undone, rules exactly as without it
@@ -19,14 +21,48 @@
 # tailscaled runs with --netfilter-mode=off: it never touches iptables; alnasl-firewall owns the rules.
 # Tailscale SSH (--ssh) is tailscaled's own SSH server, answering on the tailnet only; there is no OpenSSH.
 set -u
-DIR=/var/lib/alnasl-tailscale
+# ALNASL_TS_DIR, _BIN, _DEBUG_FLAG, _TRIES and _EVERY are for scripts/test-scripts.sh.
+DIR=${ALNASL_TS_DIR:-/var/lib/alnasl-tailscale}
 FLAG=$DIR/enabled
 RUN=/run/alnasl-tailscale
-TS=/usr/local/bin/tailscale
+TS=${ALNASL_TS_BIN:-/usr/local/bin/tailscale}
+DEBUG_FLAG=${ALNASL_TS_DEBUG_FLAG:-/etc/alnasl/debug-ssh}
 TSD=/usr/local/sbin/tailscaled
 UNIT=alnasl-tailscale.service
 log() { echo "alnasl-tailscale: $*"; }
 role() { r=$(cat /run/alnasl-mode/role 2>/dev/null); echo "${r:-alnasl}"; }
+
+# v7.7.3: a DEBUG SSH image (docs/debug-ssh.md) leaves port 22 of the tailnet address to its own sshd and the
+# debug key: Tailscale SSH would answer it first (tailscaled takes 22 on that address itself), and then the
+# tailnet's SSH ACL decides, not the key. Every other image: Tailscale SSH, as since 7.5.
+ssh_flag() { if [ -e "$DEBUG_FLAG" ]; then echo --ssh=false; else echo --ssh=true; fi; }
+
+# v7.7.4: the preference is saved with the login, on the data partition, which outlives the image. `up` (below)
+# runs only at Start and New code, so a box that went over the air from a debug image to a normal one kept
+# Tailscale SSH off and lost the debug sshd with the old slot: no way in. So every start of tailscaled says it
+# again, with `tailscale set`, which changes the preferences named and no other. Only with the opt-in flag, and
+# only on a node that is logged in (a logged-out one is told by `up` when it logs in). Waits for tailscaled to
+# get there, gives up in the end, and always succeeds: nothing hangs on this.
+ssh_pref() {
+  local i state want
+  [ -e "$FLAG" ] || return 0
+  want=$(ssh_flag)
+  for i in $(seq 1 "${ALNASL_TS_TRIES:-60}"); do
+    [ -e "$FLAG" ] || return 0
+    state=$(timeout 5 "$TS" status --json 2>/dev/null | sed -n 's/.*"BackendState": *"\([A-Za-z]*\)".*/\1/p' | head -n 1)
+    case "$state" in
+      Running | Starting | Stopped | NeedsMachineAuth)
+        if timeout 15 "$TS" set "$want" 2>&1; then
+          log "Tailscale SSH preference set to match this image ($want)"
+          return 0
+        fi
+        ;;
+    esac
+    sleep "${ALNASL_TS_EVERY:-2}"
+  done
+  log "Tailscale SSH preference not set: tailscale is ${state:-not answering} (logging in sets it)"
+  return 0
+}
 
 # The name the box gets in the tailnet: its host name, if that is a plain one.
 ts_hostname() {
@@ -37,13 +73,8 @@ ts_hostname() {
 up_bg() { # extra flags for tailscale up
   mkdir -p "$RUN"
   pkill -f "^$TS up " 2>/dev/null   # one still waiting for a login that never came
-  # v7.7.3: a DEBUG SSH image (docs/debug-ssh.md) leaves port 22 of the tailnet address to its own sshd and the
-  # debug key: Tailscale SSH would answer it first (tailscaled takes 22 on that address itself), and then the
-  # tailnet's SSH ACL decides, not the key. Every other image: Tailscale SSH, as since 7.5.
-  ssh_flag=--ssh
-  [ -e /etc/alnasl/debug-ssh ] && ssh_flag=--ssh=false
   # timeout 0: it waits for the login as long as the URL is good; the menu offers a new one.
-  setsid "$TS" up "$ssh_flag" --hostname="$(ts_hostname)" --netfilter-mode=off --accept-dns=false --accept-routes=false \
+  setsid "$TS" up "$(ssh_flag)" --hostname="$(ts_hostname)" --netfilter-mode=off --accept-dns=false --accept-routes=false \
     --timeout=0 "$@" > "$RUN/up.log" 2>&1 < /dev/null &
   log "tailscale up started (login is interactive; no key)"
 }
@@ -94,6 +125,9 @@ case "${1:-}" in
   status)
     if systemctl is-active -q "$UNIT"; then timeout 5 "$TS" status --json 2>/dev/null || echo '{}'; else echo '{}'; fi
     ;;
+  ssh-pref)
+    ssh_pref
+    ;;
   pre)
     mkdir -p "$RUN"
     r=$(role); d=$(lan_dropin "$r")
@@ -114,7 +148,7 @@ case "${1:-}" in
     if [ -n "$d" ] && [ -e "$d" ]; then rm -f "$d"; systemctl daemon-reload; restart_app "$r"; fi
     ;;
   *)
-    echo "usage: alnasl-tailscale start|relogin|leave|status|pre|stopped" >&2
+    echo "usage: alnasl-tailscale start|relogin|leave|status|ssh-pref|pre|stopped" >&2
     exit 2
     ;;
 esac

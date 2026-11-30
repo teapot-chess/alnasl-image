@@ -28,6 +28,31 @@ more for an address). On success the hotspot stays off and the boot file's `# Bo
 went. On failure the old Wi-Fi configuration is put back, the hotspot comes back, and the page says why:
 wrong password, network not found, refused, or no address.
 
+### Who watches when the daemon is not running (v7.7.4)
+
+The daemon is an Erlang VM (about 130 MB of memory and swap on a 1 GB box), so it no longer runs for ever. It
+starts at every boot as before. Once the box is ten minutes up and there has been nothing for it to do for a
+minute (a Wi-Fi client, on Ethernet, or `HOTSPOT=off`; the access point off; no failed join being held; no
+Arkab link waiting), it stops itself. The table above is unchanged and the daemon is still the only thing that
+applies it. `alnasl-netwatch.service`, a shell script of a few MB, looks every 10 s and starts the daemon again:
+
+| The watcher sees | Then |
+|---|---|
+| no network twice running, and there is a `wlan0` | starts the daemon; the five minutes of grace count from the first look that found the network gone |
+| `/run/alnasl-hotspot/start` (the screen's "Start it now") | the same (`alnasl-hotspot-start.path` does it at once) |
+| a hotspot left half done (`radio` or `active` mark, networkd file) | the same; the daemon gives `wlan0` back first |
+| an Arkab join link waiting, and a network | the same |
+
+Safety, in this order: the daemon retires only while the watcher's heartbeat (`/run/alnasl-hotspot/watch`) is
+under 60 s old, so with no watcher it behaves as before 7.7.4; the watcher restarts for ever, is the last thing
+the OOM killer takes, and resets a failed daemon before starting it; a unit somebody disabled stays off. The
+unit's `ExecStopPost` gives `wlan0` back only when a mark says the hotspot had it, so retiring never drops the
+Wi-Fi connection that allowed it.
+
+What differs for a person: after the daemon has retired, a lost network is noticed up to 20 s later than
+before plus the daemon's start (the hotspot still comes five minutes after the loss), and "Start it now" waits
+for that start too.
+
 ## Identity
 
 - SSID `Alnasl-setup-XXXX`, the last four hex digits of the wlan0 MAC.
@@ -49,6 +74,7 @@ wrong password, network not found, refused, or no address.
 | Piece | What | Why this one |
 |---|---|---|
 | `alnasl-hotspot.service` → `AlnaslSetup.Hotspot` (setup-app) | the decision, the mode switch, the file and the QR | the only thing that touches wlan0's mode |
+| `alnasl-netwatch.service` → `/usr/local/sbin/alnasl-netwatch` (v7.7.4) | starts the daemon when it is needed again | bash, so that watching costs a few MB and not a VM |
 | `alnasl-hotspot-ap.service` → `/usr/sbin/hostapd` | the access point | Photon 5 has no hostapd package, and its wpa_supplicant is built without AP mode ("AP mode support not included in the build"). Taken from Debian bookworm arm64 like `iw` (`scripts/build-hostapd.sh`): same glibc 2.36, needs only libnl-3/genl/route and OpenSSL 3, which Photon ships; ldd-checked in the image |
 | `alnasl-hotspot-dns.service` → dnsmasq | DHCP 10.42.0.10-250/24, DNS answering every name with 10.42.0.1, no option 114 | Photon's own `dnsmasq` package (release repo). The stock `dnsmasq.service` is masked |
 | `alnasl-portal.service` → `AlnaslSetup.Portal` (setup-app) | HTTP on 10.42.0.1:80 | the setup-app release, OTP only. DynamicUser, `CAP_NET_BIND_SERVICE` only, ProtectSystem=strict |
@@ -109,7 +135,8 @@ and nothing that needs a clipboard API (pasting into a field is enough).
   rather than bricked.
 - No remote shell, no SSH, no way to run a command. The worst a phone can do is pick the wrong Wi-Fi, and
   the box comes back with the hotspot after a failure.
-- The setup server itself stays on 127.0.0.1:4041. The portal reaches it over loopback.
+- The setup server itself stays on 127.0.0.1:4041. The portal reaches it over loopback. (v7.7.4: the socket is
+  systemd's, the same address; the daemon wakes the server when the hotspot comes up. docs/on-demand.md.)
 
 ## Testing
 
