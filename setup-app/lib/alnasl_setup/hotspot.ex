@@ -581,7 +581,10 @@ defmodule AlnaslSetup.Hotspot do
   decide (`reason`), no hold after a failed join, and with the watcher alive to start it again.
   """
   def retirable?(%__MODULE__{} = s, now, pending) do
-    uptime = now - s.boot
+    # The kernel's own count, as the watcher's heartbeat is: not `now - s.boot`. A Pi has no clock of its own,
+    # and `boot` was worked out before NTP set the time: after that jump the watcher would look dead for ever
+    # and the daemon would never retire.
+    uptime = Sys.uptime(0.0)
 
     nothing_to_do =
       case s.reason do

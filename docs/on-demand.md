@@ -59,7 +59,7 @@ question "is anyone needed" moved to shell. For the first ten minutes of a boot 
 
 | What | Memory |
 |---|---|
-| `alnasl-netwatch` (bash, plus its `sleep`) | MEASURED_NETWATCH |
+| `alnasl-netwatch` (bash, plus its `sleep`) | measured in the arm64 guest: 3.7 MB resident, of which 0.5 MB its own (the rest is bash's shared code); the unit's cgroup 1.1 to 1.7 MB |
 | `alnasl-setup.socket`, `alnasl-hotspot-start.path` | inside systemd; no process |
 
 ## Tested without a Pi
@@ -69,7 +69,28 @@ question "is anyone needed" moved to shell. For the first ten minutes of a boot 
 - QEMU (raspi4b, TCG): a copy of the 7.7.3 image with these units, programs and release put on it (not a built
   image; `verify.sh` has not run). veth pairs stood in for eth0 and wlan0; the idle time was 60 s.
 
-QEMU_RESULTS
+Measured in that guest (2 GB, no memory pressure, so everything resident). Right after boot the idle setup server
+was 147 MB and the hotspot daemon 139 MB, in line with the live box's resident plus swapped. In the steady state
+both were gone.
+
+| Step | Result |
+|---|---|
+| Boot | no ordering cycle; socket, server, watcher, hotspot daemon and path unit active; one listener on 4041, loopback |
+| Idle | server inactive after 63 s with result success; systemd alone on 4041 |
+| Next request | 200 after 15 to 25 s. **That is emulation, not a Pi 3 figure** |
+| Seven requests 58 to 65 s apart, around the stop | all 200; three of them started it again |
+| Unconfirmed network change | reverted first, and only then did the server stop |
+| Ethernet, past ten minutes | daemon retired, result success; the eth0 address untouched; stayed down |
+| `eth0` removed | daemon active again within 15 s; the hotspot promised for loss + 300 s; access point tried then (fails, no radio), `wlan0` given back; firewall unchanged |
+| `kill -9` of daemon, watcher, server | all came back |
+| Network back | daemon retired again after 65 s |
+| "Start it now" file | daemon active at once (path unit), file consumed |
+| Remote access opted in, logged out | tailscaled active without waiting for the preference unit; that unit succeeded after giving up (NeedsLogin) |
+
+The two failed units at the end were `alnasl-hotspot-ap` and `wpa_supplicant@wlan0`, both because the veth
+`wlan0` is not a radio. The boot-screen painter (`alnasl-splash --hold`, another VM of this release) was still
+running in the guest because the test masked the kiosk: it stops when X takes the screen, as before 7.7.4. A box
+on which X never starts keeps it; this change does not touch that.
 
 ## Only a real Pi can show
 

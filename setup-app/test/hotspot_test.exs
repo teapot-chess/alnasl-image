@@ -691,6 +691,8 @@ HOTSPOT=off
       Box.root!()
       Box.put("/run/alnasl-hotspot/watch", "995
 ")
+      Box.put("/proc/uptime", "1000.00 1.0
+")
       now = 10_000.0
       # 1000 s after boot, a Wi-Fi client
       %{now: now, s: %Hotspot{boot: now - 1000, reason: "wifi_client", password: "Kp7xR3mQ2w", had_network: true}}
@@ -725,10 +727,25 @@ HOTSPOT=off
     test "not inside the Ethernet window: what depends on the time since boot has happened first", %{s: s, now: now} do
       Box.put("/run/alnasl-hotspot/watch", "595
 ")
-      refute Hotspot.retirable?(%{s | boot: now - 599}, now, false)
+      Box.put("/proc/uptime", "599.00 1.0
+")
+      refute Hotspot.retirable?(s, now, false)
       Box.put("/run/alnasl-hotspot/watch", "601
 ")
-      assert Hotspot.retirable?(%{s | boot: now - 601}, now, false)
+      Box.put("/proc/uptime", "601.00 1.0
+")
+      assert Hotspot.retirable?(s, now, false)
+    end
+
+    test "NTP setting the clock after boot (a Pi has none of its own) changes nothing", %{s: s, now: now} do
+      # `boot` was worked out with the old clock; the wall clock has since jumped two days either way
+      assert Hotspot.retirable?(s, now + 172_800, false)
+      assert Hotspot.retirable?(%{s | boot: now + 172_800}, now, false)
+    end
+
+    test "an unreadable uptime keeps the daemon", %{s: s, now: now} do
+      File.rm!(Sys.path("/proc/uptime"))
+      refute Hotspot.retirable?(s, now, false)
     end
 
     test "not without a live watcher: then the box behaves as before 7.7.4", %{s: s, now: now} do
