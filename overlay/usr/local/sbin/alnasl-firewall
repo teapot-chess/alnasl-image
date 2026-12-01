@@ -18,14 +18,15 @@
 # v7: inbound is only what the box's role needs (docs/v7-plan.md section 1):
 #   alnasl  4040 (Alnasl, for the hall's network)
 #   arkab   4050 (Arkab's status page)
-#   polis, nunki  no port at all: they dial out, and their pages are for this box's own screen
+#   nunki   4062 (Nunki's pages, for the hall's network; behind its PIN, v7.7.5)
+#   polis   no port at all: it dials out, and its pages are for this box's own screen
 # plus mDNS, DHCP replies and ICMP. Nothing else: no ssh (22), nothing for Tailscale on the LAN (41641 stays shut).
 # v7.5, remote access (opt-in, docs/remote-access.md): only while alnasl-tailscale.service runs
 # (/run/alnasl-tailscale/active, which its ExecStartPre writes and its ExecStopPost removes, each followed by a
 # reload of this), the role's own page is let in on tailscale0 and nowhere else: 4040, 4050, 4061 (polis), 4062
-# (nunki; Polis and Nunki then listen beyond loopback, their PIN still asks). Tailscale SSH never reaches these
-# rules: tailscaled answers it itself on the tailnet address. With remote access off this prints nothing and the
-# rules are exactly the ones above.
+# (nunki). Polis then listens beyond loopback, and its PIN still asks. Tailscale SSH never reaches these rules:
+# tailscaled answers it itself on the tailnet address. With remote access off this prints nothing and the rules
+# are exactly the ones above.
 # The setup hotspot (docs/captive-portal.md), while it is up (/run/alnasl-hotspot/active, which
 # alnasl-hotspot writes before it reloads this): DNS (53), DHCP (67) and the setup page (80), on wlan0
 # and on the hotspot's address only, never on Ethernet; and the hotspot's phones get nothing else, not
@@ -40,7 +41,8 @@ log() { echo "alnasl-firewall: $*"; }
 ROLE=$(cat /run/alnasl-mode/role 2>/dev/null)
 case "$ROLE" in
   arkab) PORT=4050 ;;
-  polis | nunki) PORT="" ;;
+  nunki) PORT=4062 ;;
+  polis) PORT="" ;;
   *) ROLE=alnasl; PORT=4040 ;;
 esac
 HS_FLAG=/run/alnasl-hotspot/active

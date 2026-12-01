@@ -12,6 +12,21 @@ had one screen and it showed Nunki's admin page, which is not what the hall want
 Other roles, and a nunki box without a second monitor or a panel, behave as before, except that a single
 HDMI monitor on a nunki box now opens the broadcast instead of Nunki's admin page.
 
+## From another computer in the hall (7.7.5)
+
+Nunki's pages are on `http://<the box>:4062/` for every computer and phone on the hall's network: the countdown
+from an arbiter's laptop, for instance. Every one of them is asked for the access PIN before any page, the hall
+screen included; Nunki limits the guessing. The box's own screens are never asked. The QR code on the panel's
+status page points there.
+
+- `NUNKI_LISTEN=lan` in `/etc/nunki/nunki.env` (set by `scripts/assemble.sh`) and the rule for 4062 in
+  `alnasl-firewall`. Both are needed.
+- It is plain HTTP: the PIN crosses the hall's network unencrypted. On a network you do not trust, use remote
+  access (`docs/remote-access.md`), which is encrypted.
+- The setup hotspot's phones do not get it, and Nunki's local API (`/api/local/v1`) answers only the box itself.
+- A name the hall's router gives the box needs `PHX_HOST` in `nunki.env`; the address and `<hostname>.local`
+  work as they are.
+
 ## Layouts
 
 `/var/lib/alnasl-setup/displays.conf` on the data partition (it survives updates). Four lines (six since 7.7), read word by word
