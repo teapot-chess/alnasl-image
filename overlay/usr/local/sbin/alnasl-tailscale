@@ -79,18 +79,17 @@ up_bg() { # extra flags for tailscale up
   log "tailscale up started (login is interactive; no key)"
 }
 
-# The apps whose page is for this box only (Nunki, Polis) listen beyond loopback while remote access is on, so
-# their page is reachable over the tailnet. The firewall still lets their port in on tailscale0 only, never on the
-# hall's network, and their PIN still guards them.
+# Polis's page is for this box only, so it listens beyond loopback while remote access is on and is reachable over
+# the tailnet. The firewall still lets its port in on tailscale0 only, never on the hall's network, and its PIN
+# still guards it. (Nunki listens on the network in any case, v7.7.5.)
 DROPIN_DIR=/run/systemd/system
 lan_dropin() { # role -> the drop-in path, or nothing
   case "$1" in
-    nunki) echo "$DROPIN_DIR/nunki.service.d/60-alnasl-tailnet.conf" ;;
     polis) echo "$DROPIN_DIR/polis.service.d/60-alnasl-tailnet.conf" ;;
   esac
 }
 restart_app() { # role
-  case "$1" in nunki | polis) systemctl is-active -q "$1.service" && systemctl restart --no-block "$1.service" ;; esac
+  case "$1" in polis) systemctl is-active -q "$1.service" && systemctl restart --no-block "$1.service" ;; esac
   return 0
 }
 

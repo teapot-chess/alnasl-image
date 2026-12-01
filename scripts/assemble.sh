@@ -348,9 +348,9 @@ rm -rf $R/tmp/arkab-rel $R/tmp/shim $R/inside-arkab.sh
 chroot $R chown arkab:arkab /var/lib/arkab
 
 # --- 6c. Polis and Nunki (v7, docs/v7-plan.md section 1): the print station and the announcer ---------
-# The same way again: each release's own install.sh in the chroot with the systemctl shim, WITHOUT --lan
-# (their pages are for this box's own screen; nothing in the hall connects to them, and the firewall has no
-# port for them anyway). Both are shipped DISABLED; alnasl-mode enables the one this box is.
+# The same way again: each release's own install.sh in the chroot with the systemctl shim, WITHOUT --lan.
+# Polis's pages are for this box's own screen and the firewall has no port for them; Nunki's are opened to the
+# hall's network below. Both are shipped DISABLED; alnasl-mode enables the one this box is.
 #   polis: user polis, /opt/polis, /etc/polis/polis.env (PORT=4061); prints with `lp` through CUPS
 #   nunki: user nunki in group audio, /opt/nunki, /etc/nunki/nunki.env (PORT=4062); speaks with espeak-ng
 # espeak-ng is not a Photon package: build-espeak.sh builds it (Debian's, with an ALSA-only pcaudiolib)
@@ -391,6 +391,10 @@ chroot $R id -nG nunki | grep -qw audio || { echo "nunki is not in the group aud
 sed -i '/^#\{0,1\}NUNKI_AUDIO=/d' $R/etc/nunki/nunki.env
 printf '\n# The Alnasl box: no sound until somebody switches it on (then Nunki keeps that choice).\nNUNKI_AUDIO=off\n' >> $R/etc/nunki/nunki.env
 grep -q '^NUNKI_AUDIO=off$' $R/etc/nunki/nunki.env || { echo "nunki.env: NUNKI_AUDIO=off did not go in"; exit 1; }
+# v7.7.5: Nunki's pages open on the hall's network (alnasl-firewall lets 4062 in); every other computer is asked
+# for the PIN.
+sed -i 's/^#NUNKI_LISTEN=lan$/NUNKI_LISTEN=lan/' $R/etc/nunki/nunki.env
+grep -q '^NUNKI_LISTEN=lan$' $R/etc/nunki/nunki.env || { echo "nunki.env: NUNKI_LISTEN=lan did not go in"; exit 1; }
 chroot $R /usr/local/bin/espeak-ng --voices=nl | head -n 3
 chroot $R /usr/local/bin/espeak-ng -v nl -w /tmp/espeak-test.wav "Ronde drie begint nu" && [ -s $R/tmp/espeak-test.wav ] ||
   { echo "espeak-ng does not speak in the image"; exit 1; }
