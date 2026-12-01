@@ -69,10 +69,7 @@ relays, which is slower but needs no hole in anything.
   One rule per IP version, `-A ALNASL-IN -i tailscale0 -p tcp --dport <port> -j ACCEPT`, written by
   `alnasl-firewall` only while `/run/alnasl-tailscale/active` exists (the service's ExecStartPre writes it, its
   ExecStopPost removes it, each followed by a firewall reload). tailscaled runs with `--netfilter-mode=off`: it
-  never writes iptables rules of its own. The firewall's fail-open logic is unchanged. Polis normally listens on
-  loopback only; while remote access is on it gets `POLIS_LISTEN=lan` through a runtime drop-in in
-  `/run/systemd/system/` (gone at the next boot, removed at stop), and the firewall still lets its port in on
-  `tailscale0` only. Nunki listens on the network in any case (`docs/nunki-displays.md`). The box's **PIN still
+  never writes iptables rules of its own. The firewall's fail-open logic is unchanged. The box's **PIN still
   asks** on every page, exactly as in the hall.
 - **The box itself, as root, through Tailscale SSH.** `--ssh` makes tailscaled answer SSH on the tailnet address
   itself. There is no OpenSSH, no password, no authorized_keys file: Tailscale decides who gets in, by your

@@ -14,9 +14,8 @@
 #   status     `tailscale status --json`, or {} while it is off
 #   ssh-pref   alnasl-tailscale-ssh.service, after EVERY start of tailscaled: the saved Tailscale SSH preference
 #              is made to match the image that runs (v7.7.4)
-#   pre        alnasl-tailscale.service, before tailscaled: the role's page may listen beyond loopback (the
-#              firewall lets it in on tailscale0 only), the firewall learns that remote access is on
-#   stopped    alnasl-tailscale.service, after tailscaled: all of that undone, rules exactly as without it
+#   pre        alnasl-tailscale.service, before tailscaled: the firewall learns that remote access is on
+#   stopped    alnasl-tailscale.service, after tailscaled: that undone, rules exactly as without it
 #
 # tailscaled runs with --netfilter-mode=off: it never touches iptables; alnasl-firewall owns the rules.
 # Tailscale SSH (--ssh) is tailscaled's own SSH server, answering on the tailnet only; there is no OpenSSH.
@@ -30,7 +29,6 @@ DEBUG_FLAG=${ALNASL_TS_DEBUG_FLAG:-/etc/alnasl/debug-ssh}
 TSD=/usr/local/sbin/tailscaled
 UNIT=alnasl-tailscale.service
 log() { echo "alnasl-tailscale: $*"; }
-role() { r=$(cat /run/alnasl-mode/role 2>/dev/null); echo "${r:-alnasl}"; }
 
 # v7.7.3: a DEBUG SSH image (docs/debug-ssh.md) leaves port 22 of the tailnet address to its own sshd and the
 # debug key: Tailscale SSH would answer it first (tailscaled takes 22 on that address itself), and then the
@@ -79,20 +77,6 @@ up_bg() { # extra flags for tailscale up
   log "tailscale up started (login is interactive; no key)"
 }
 
-# Polis's page is for this box only, so it listens beyond loopback while remote access is on and is reachable over
-# the tailnet. The firewall still lets its port in on tailscale0 only, never on the hall's network, and its PIN
-# still guards it. (Nunki listens on the network in any case, v7.7.5.)
-DROPIN_DIR=/run/systemd/system
-lan_dropin() { # role -> the drop-in path, or nothing
-  case "$1" in
-    polis) echo "$DROPIN_DIR/polis.service.d/60-alnasl-tailnet.conf" ;;
-  esac
-}
-restart_app() { # role
-  case "$1" in polis) systemctl is-active -q "$1.service" && systemctl restart --no-block "$1.service" ;; esac
-  return 0
-}
-
 case "${1:-}" in
   start)
     [ -x "$TS" ] && [ -x "$TSD" ] || { log "Tailscale is not in this image"; exit 3; }
@@ -129,22 +113,12 @@ case "${1:-}" in
     ;;
   pre)
     mkdir -p "$RUN"
-    r=$(role); d=$(lan_dropin "$r")
-    if [ -n "$d" ]; then
-      mkdir -p "$(dirname "$d")"
-      R=$(echo "$r" | tr '[:lower:]' '[:upper:]')
-      printf '# alnasl-tailscale: remote access is on; the firewall lets this port in on tailscale0 only.\n[Service]\nEnvironment=%s_LISTEN=lan\n' "$R" > "$d"
-      systemctl daemon-reload
-    fi
     : > "$RUN/active"
     /usr/local/sbin/alnasl-firewall reload
-    restart_app "$r"
     ;;
   stopped)
-    r=$(role); d=$(lan_dropin "$r")
     rm -f "$RUN/active"
     /usr/local/sbin/alnasl-firewall reload
-    if [ -n "$d" ] && [ -e "$d" ]; then rm -f "$d"; systemctl daemon-reload; restart_app "$r"; fi
     ;;
   *)
     echo "usage: alnasl-tailscale start|relogin|leave|status|ssh-pref|pre|stopped" >&2

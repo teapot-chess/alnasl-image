@@ -201,8 +201,8 @@ ports() { fwrole "$1" | grep -o -- '-p tcp --dport [0-9]* -j ACCEPT' | awk '$4 !
 [ "$(ports alnasl)" = "4040 " ] && ok "firewall, alnasl box: only 4040 (Alnasl) let in" || bad "firewall, alnasl box: tcp ports '$(ports alnasl)'"
 [ "$(ports "")" = "4040 " ] && ok "firewall, no role file: as an alnasl box" || bad "firewall, no role file: tcp ports '$(ports "")'"
 [ "$(ports arkab)" = "4050 " ] && ok "firewall, arkab box: only 4050 (Arkab's page) let in" || bad "firewall, arkab box: tcp ports '$(ports arkab)'"
+[ "$(ports polis)" = "4061 " ] && ok "firewall, polis box: only 4061 (Polis's page) let in" || bad "firewall, polis box: tcp ports '$(ports polis)'"
 [ "$(ports nunki)" = "4062 " ] && ok "firewall, nunki box: only 4062 (Nunki's pages) let in" || bad "firewall, nunki box: tcp ports '$(ports nunki)'"
-[ -z "$(ports polis)" ] && ok "firewall, polis box: no TCP port at all (it dials out)" || bad "firewall: polis '$(ports polis)'"
 for r in alnasl arkab polis nunki; do
   [ "$(fwrole $r | grep -c -- '^-A ALNASL-IN -j DROP$')" = 2 ] && [ "$(fwrole $r | grep -c '^$')" = 0 ] && ok "firewall, $r: both rulesets end in DROP, no blank lines" || bad "firewall, $r: no final DROP, or blank lines"
 done
@@ -943,7 +943,7 @@ ls $R/opt/arkab/current/lib/circuits_uart-*/priv/circuits_uart >/dev/null 2>&1 &
 chroot $R id -nG arkab | grep -q -w dialout && ok "arkab in dialout (the serial ports)" || bad "arkab not in dialout"
 grep -q '^PORT=4050$' $R/etc/arkab/arkab.env && ! grep -q '^ARKAB_LISTEN=local' $R/etc/arkab/arkab.env && ok "arkab.env: port 4050, the hall's network may look" || bad "arkab.env"
 grep -q 'ARKAB_DATA=/var/lib/arkab' $R/etc/systemd/system/arkab.service && ok "arkab.service keeps its data in /var/lib/arkab (the data partition)" || bad "arkab.service ARKAB_DATA"
-grep -q '^PORT=4061$' $R/etc/polis/polis.env && ! grep -q '^POLIS_LISTEN=lan' $R/etc/polis/polis.env && ok "polis.env: port 4061, this box only (no --lan)" || bad "polis.env"
+grep -q '^PORT=4061$' $R/etc/polis/polis.env && [ "$(grep -c '^POLIS_LISTEN=lan$' $R/etc/polis/polis.env)" = 1 ] && ok "polis.env: port 4061, open to the hall's network (PIN)" || bad "polis.env"
 grep -q '^PORT=4062$' $R/etc/nunki/nunki.env && [ "$(grep -c '^NUNKI_LISTEN=lan$' $R/etc/nunki/nunki.env)" = 1 ] && [ "$(grep -c '^NUNKI_AUDIO=' $R/etc/nunki/nunki.env)" = 1 ] && grep -q '^NUNKI_AUDIO=off$' $R/etc/nunki/nunki.env && ok "nunki.env: port 4062, open to the hall's network (PIN), sound off by default" || bad "nunki.env"
 chroot $R id -nG nunki | grep -q -w audio && ok "nunki in audio (the sound card)" || bad "nunki not in audio"
 # Polis's printing: CUPS from Photon, switched off unless this is a Polis box; PDFs go to the printer as they are.
@@ -1136,7 +1136,7 @@ for r in alnasl arkab polis nunki; do
     && ok "firewall, $r, hotspot: DNS (udp+tcp), DHCP, page; every one -i wlan0" || bad "firewall, $r: a hotspot port without -i wlan0"
   ! grep -q -E -- '-i (eth|en|docker)' <<<"$on" && ok "firewall, $r, hotspot: nothing opened on Ethernet" || bad "firewall, $r: an Ethernet rule"
   v4=$(awk '/^\*filter/{n++} n==1' <<<"$on")
-  a=$(grep -n -- '-i wlan0 -j DROP' <<<"$v4" | cut -d: -f1); b=$(grep -n -E -- '--dport (4040|4050|4062) -j ACCEPT|-p icmp -j ACCEPT$|--dport 5353' <<<"$v4" | grep -v -- '-i wlan0' | head -1 | cut -d: -f1)
+  a=$(grep -n -- '-i wlan0 -j DROP' <<<"$v4" | cut -d: -f1); b=$(grep -n -E -- '--dport (4040|4050|4061|4062) -j ACCEPT|-p icmp -j ACCEPT$|--dport 5353' <<<"$v4" | grep -v -- '-i wlan0' | head -1 | cut -d: -f1)
   [ -n "$a" ] && [ "$a" -lt "${b:-999}" ] && [ "$(grep -c -- '-i wlan0 -j DROP' <<<"$on")" = 2 ] && ok "firewall, $r, hotspot: the phones get nothing else (wlan0 DROP before the role's rules, IPv6 too)" || bad "firewall, $r: hotspot DROP missing or late"
   [ "$(grep -c -- '^-A ALNASL-IN -j DROP$' <<<"$on")" = 2 ] && [ "$(grep -c '^$' <<<"$on")" = 0 ] || bad "firewall, $r, hotspot: no final DROP or blank lines"
   if [ $DBG = 1 ]; then
@@ -1145,7 +1145,7 @@ for r in alnasl arkab polis nunki; do
   fi
 done
 if command -v iptables-restore >/dev/null; then
-  for r in alnasl arkab nunki; do
+  for r in alnasl arkab polis nunki; do
     fwhs $r 1 | awk '/^\*filter/{n++} n==1' | iptables-restore --noflush --test && ok "iptables-restore --test accepts the $r IPv4 ruleset with the hotspot" || bad "iptables-restore --test refuses the $r hotspot ruleset"
   done
 fi
