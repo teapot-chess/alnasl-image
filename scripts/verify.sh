@@ -860,6 +860,7 @@ wdc=$R/etc/systemd/system.conf.d/alnasl-watchdog.conf; wd=$(awk -F= '/^RuntimeWa
 U=$R/usr/local/sbin/alnasl-system-update
 [ -x $U ] && chroot $R sh -n /usr/local/sbin/alnasl-system-update && ok "alnasl-system-update: executable, sh -n in the image (AlnaslSetup.SystemUpdate in the release)" || bad "alnasl-system-update"
 bhas SystemUpdate train_guard install && ok "train guard present in the updater (its rule is checked in the image below)" || bad "train guard missing"
+grep -qx "OnClockChange=yes" $R/etc/systemd/system/alnasl-system-update-check.timer && ok "update check runs again when the clock is set" || bad "update check timer lacks OnClockChange"
 for u in alnasl-system-update.service alnasl-system-update-check.service alnasl-slot-check.service alnasl-upgrade-boot.service alnasl-data.service; do [ -f $R/etc/systemd/system/$u ] && ok "unit $u" || bad "missing unit $u"; done
 grep -q -- '--nightly' $R/usr/local/sbin/alnasl-os-update && ok "the nightly run tries a system image of this train first" || bad "alnasl-os-update does not call --nightly"
 grep -q 'ConditionPathExists=/boot/efi/alnasl-upgrade.txt' $R/etc/systemd/system/alnasl-upgrade-boot.service && ok "headless upgrade: alnasl-upgrade.txt on the boot partition" || bad "alnasl-upgrade-boot.service"

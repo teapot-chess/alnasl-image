@@ -109,7 +109,7 @@ const TX = {
     upd_this: "This box", upd_slot: "system slot", upd_rule: "New versions of %s install by themselves at night (03:00-05:00), never during a round. Hall data and settings stay.",
     upd_last: "Last update", upd_none_yet: "None yet.", upd_checked: "Last checked", upd_never: "never",
     upd_check: "Check now", upd_checking: "Checking...", upd_uptodate: "This box is up to date.",
-    upd_newer: "Version %s is available.", upd_install: "Install now", upd_install_q: "Install version %s now?",
+    upd_newer: "Version %s is available.", upd_check_failed: "The last check failed, so there may be a newer version:", upd_install: "Install now", upd_install_q: "Install version %s now?",
     upd_install_d: "The box downloads it, writes it next to the running system and restarts into it, on its own (a few minutes). If the new version does not start properly, the box goes back to this one by itself.",
     upd_yes_install: "Yes, install now",
     upd_offer: "%s is available", upd_offer_d: "A new release line. It never installs by itself: only Upgrade starts it.",
@@ -298,7 +298,7 @@ const TX = {
     upd_this: "Deze box", upd_slot: "systeemslot", upd_rule: "Nieuwe versies van %s installeren zich 's nachts vanzelf (03:00-05:00), nooit tijdens een ronde. Zaalgegevens en instellingen blijven.",
     upd_last: "Laatste update", upd_none_yet: "Nog geen.", upd_checked: "Laatst gecontroleerd", upd_never: "nooit",
     upd_check: "Nu controleren", upd_checking: "Controleren...", upd_uptodate: "Deze box is up-to-date.",
-    upd_newer: "Versie %s is beschikbaar.", upd_install: "Nu installeren", upd_install_q: "Versie %s nu installeren?",
+    upd_newer: "Versie %s is beschikbaar.", upd_check_failed: "De laatste controle is mislukt, dus misschien is er een nieuwere versie:", upd_install: "Nu installeren", upd_install_q: "Versie %s nu installeren?",
     upd_install_d: "De box downloadt ze, schrijft ze naast het draaiende systeem en herstart erin, helemaal vanzelf (enkele minuten). Start de nieuwe versie niet goed, dan gaat de box vanzelf terug naar deze.",
     upd_yes_install: "Ja, nu installeren",
     upd_offer: "%s is beschikbaar", upd_offer_d: "Een nieuwe releaselijn. Die installeert zich nooit vanzelf: alleen Upgraden start ze.",
@@ -1044,7 +1044,9 @@ function updPage() {
         own.append(h("p", {}, h("b", {}, tf("upd_newer", same.version))), same.notes ? h("p", { class: "dim small" }, same.notes) : "",
           h("div", { class: "row" }, h("button", { class: "btn primary", id: "upd-install", onclick: () => confirmDlg(tf("upd_install_q", same.version), t("upd_install_d"),
             t("upd_yes_install"), () => api("/api/system/install", { confirm: "INSTALL" })) }, t("upd_install")), chk));
-      } else own.append(h("p", {}, t("upd_uptodate")), h("div", { class: "row" }, chk));
+      } else own.append(s.check_error ? "" : h("p", {}, t("upd_uptodate")), h("div", { class: "row" }, chk));
+      // a check that failed found nothing out: "up to date" would be a guess
+      if (s.check_error) own.prepend(h("div", { id: "upd-check-error" }, msg("warn", t("upd_check_failed") + " " + s.check_error)));
       cards.push(own);
       if (s.offer) {
         const o = s.offer;

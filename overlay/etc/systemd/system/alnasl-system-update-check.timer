@@ -8,6 +8,9 @@ Description=Alnasl system update: look for a newer image after boot (looks, inst
 # 10:00 round does not get to restart itself at 9:58, however good the update.
 OnBootSec=2min
 OnBootSec=10min
+# And whenever the clock is set: a Pi has none of its own, and a look before the first NTP answer fails
+# on a certificate that is "not valid yet" or "expired", depending on what year the box thinks it is.
+OnClockChange=yes
 AccuracySec=30s
 
 [Install]
