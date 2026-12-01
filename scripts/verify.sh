@@ -352,6 +352,7 @@ want=$(docker image inspect alnasl-kiosk:latest --format '{{.Id}}' | sed 's/^sha
 have=$(tar -xzOf $R/var/lib/alnasl-image/alnasl-kiosk.tar.gz manifest.json 2>/dev/null | grep -o '[0-9a-f]\{64\}' | head -n 1)
 [ -n "$have" ] && [ "$have" = "$want" ] && ok "the image tarball on the card is this kiosk image ($have)" || bad "kiosk tarball on the card ($have) differs from the docker image ($want)"
 grep -q -- '-s -i' $R/etc/systemd/system/wpa_supplicant@.service.d/alnasl-conf.conf && ok "wpa_supplicant@ drop-in logs to the journal (-s)" || bad "wpa_supplicant drop-in"
+grep -qx 'ExecStartPost=-/usr/sbin/iw dev %I set power_save off' $R/etc/systemd/system/wpa_supplicant@.service.d/alnasl-conf.conf && ok "Wi-Fi client: power saving off" || bad "wpa_supplicant drop-in leaves Wi-Fi power saving on"
 chroot $R /usr/sbin/iw --version 2>&1 | sed 's/^/       /'; [ -x $R/usr/sbin/iw ] && ok "iw present" || bad "iw missing"
 [ -x $R/usr/local/sbin/alnasl-screen ] && bash -n $R/usr/local/sbin/alnasl-screen && ok "alnasl-screen present, bash -n" || bad "alnasl-screen"
 for pk in linux linux-drivers-gpu dtb-rpi4 linux-firmware; do echo "       $(rpm --root=$R -q $pk)"; done
