@@ -426,12 +426,12 @@ function busy(text) { return h("p", {}, h("span", { class: "spin" }), text); }
 function shell(title, body, opts = {}) {
   const top = h("div", { class: "top" },
     // v7.4.1: on a short screen the back button lives here and the page drops its own back row and title.
-    opts.back ? h("button", { class: "btn sm top-back", id: "top-back", onclick: () => go(opts.back[0]) }, "← " + opts.back[1]) : null,
+    opts.back ? h("button", { class: "btn sm top-back", id: "top-back", onclick: () => (opts.back[2] || go)(opts.back[0]) }, "← " + opts.back[1]) : null,
     h("div", { class: "brand" }, "Alnasl"),
     h("div", { class: "dim" }, title),
     h("div", { class: "sp" }),
     S.compact || opts.langToggle !== false ? themeToggle() : null,
-    opts.home ? h("button", { class: "btn sm", onclick: () => go(S.compact ? "/compact" : "/menu") }, t("menu")) : null);
+    opts.home ? h("button", { class: "btn sm", id: "top-menu", onclick: () => go(menuPath()) }, t("menu")) : null);
   app.replaceChildren(top, h("div", { class: "page" }, body));
   closeOsk();
 }
@@ -520,7 +520,14 @@ function field(label, attrs) {
 }
 
 /* ---------------------------------------------------------- routing ----- */
-function go(path) { history.pushState({}, "", path); route(); }
+// Every entry go() makes knows how many of this app's pages lie under it, so a Back button can be the browser's own
+// Back: to the page one came from (the stylus menu, Hall screens), not to a fixed one.
+const depth = () => (history.state && history.state.n) || 0;
+function go(path) { history.pushState({ n: depth() + 1 }, "", path); route(); }
+// `home`: where Back leads with nothing under this page (the browser was restarted straight onto it).
+function goBack(home) { if (depth() > 0) history.back(); else go(home); }
+// The menu: on the panel the stylus menu over the compact page, elsewhere the menu page.
+const menuPath = () => (S.compact ? "/compact?menu=1" : "/menu");
 window.addEventListener("popstate", route);
 
 // The panel's stylus is a mouse to X, and a mouse that drags selects text: a long page could only be moved by its
@@ -564,7 +571,8 @@ let FIRST_PING = true, LEAVING = false;
 const WHERE = (() => { try { return localStorage.getItem("alnasl-where") || ""; } catch (e) { return ""; } })();
 function ping() {
   if (LEAVING) return Promise.resolve();
-  const q = "?p=" + encodeURIComponent(location.pathname + location.search) + (FIRST_PING ? "&first=1" : "") + (WHERE === "panel" ? "&w=panel" : "");
+  const at = (location.pathname + location.search).replace("?menu=1", "");
+  const q = "?p=" + encodeURIComponent(at) + (FIRST_PING ? "&first=1" : "") + (WHERE === "panel" ? "&w=panel" : "");
   FIRST_PING = false;
   return api("/api/ping" + q).catch(() => 0);
 }
@@ -576,7 +584,7 @@ function qset(obj) {
   const q = new URLSearchParams(location.search);
   for (const [k, v] of Object.entries(obj)) { if (v == null) q.delete(k); else q.set(k, v); }
   const s = q.toString();
-  history.replaceState({}, "", location.pathname + (s ? "?" + s : ""));
+  history.replaceState(history.state, "", location.pathname + (s ? "?" + s : ""));
   ping();
 }
 
@@ -650,7 +658,9 @@ function qrCanvas(rows) {
 }
 const mmss = (s) => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
 function cmpMenuBtn(r) {
-  return r.touch ? h("button", { class: "btn cmp-menu", id: "cmp-menu", onclick: () => compactMenu(r) }, t("cmp_menu")) : null;
+  // The menu is an entry of its own in the history: Back from a page it opened lands in it again.
+  const open = () => { history.pushState({ n: depth() + 1 }, "", "/compact?menu=1"); compactMenu(r); };
+  return r.touch ? h("button", { class: "btn cmp-menu", id: "cmp-menu", onclick: open }, t("cmp_menu")) : null;
 }
 function compactQr(r) {
   const q = r.qr || {};
@@ -714,26 +724,30 @@ async function compactDraw() {
   catch (e) { app.replaceChildren(h("div", { class: "cmp" }, h("p", {}, h("span", { class: "spin" }), t("cmp_wait")))); return; }
   if (location.pathname !== "/compact" || !$("#modal").hidden) return;   // a menu or dialog is open: leave it be
   app.replaceChildren(r.view === "stats" ? compactStats(r) : compactQr(r));
+  return r;
 }
 function compactPage() {
   compactStop();
   closeOsk();
-  compactDraw();
+  // opened once, on arrival: the four-second redraw below must not bring a closed menu back
+  compactDraw().then((r) => { if (r && qget("menu")) compactMenu(r); });
   CMP_TIMER = setInterval(compactDraw, 4000);
 }
 // The stylus menu: few, big tiles. Everything else (tournaments, a reset) is the phone's, via the QR. v7.7: Last logs and Update.
 function compactMenu(r) {
   const role = canonRole(r.role) || "alnasl";
-  const done = (fn) => () => { close(); fn(); };
+  const done = (fn) => () => { close(); fn(); };                // to a page: this entry stays the menu's
+  const stay = (fn) => done(() => { qset({ menu: null }); fn(); });  // stays on the compact page
+  const again = () => compactMenu(r);                             // a dialog that is cancelled returns here
   const close = modal([h("div", { class: "cmp-tiles", id: "cmp-tiles" },
-    tile(t("cmp_t_role"), ROLE_NAME[role], done(modeDialog)),
+    tile(t("cmp_t_role"), ROLE_NAME[role], done(() => modeDialog(again))),
     tile(t("cmp_t_pin"), "", done(() => go("/settings/pin?from=compact"))),
     tile(t("wifi"), "", done(() => go("/settings/network?tab=wifi&from=compact"))),
     role === "nunki" ? tile(t("nk"), "", done(() => go("/nunki?from=compact"))) : null,
     role === "nunki" ? tile(t("lb"), "", done(() => go("/liveboards?from=compact"))) : null,
     role === "nunki" ? tile(t("scr"), "", done(() => go("/settings/screens?from=compact"))) : null,
     // v7.7: the nunki panel's own language, English or Dutch; every other page of the box stays English
-    role === "nunki" ? tile(t("cmp_t_lang"), LANG === "nl" ? "Nederlands" : "English", done(async () => {
+    role === "nunki" ? tile(t("cmp_t_lang"), LANG === "nl" ? "Nederlands" : "English", stay(async () => {
       S.lang = LANG === "nl" ? "en" : "nl";
       await api("/api/lang", { lang: S.lang }).catch(() => 0);
       route();
@@ -742,14 +756,14 @@ function compactMenu(r) {
     tile(t("cmp_t_logs"), "", done(() => go("/logs?from=compact"))),
     // the menu's own System updates page (updPage), stylus-sized: one updater, two ways in
     tile(t("cmp_t_upd"), "", done(() => go("/settings/updates?from=compact"))),
-    tile(t("cmp_t_qr"), "", done(() => { CMP_FORCE_QR = true; compactDraw(); })),
+    tile(t("cmp_t_qr"), "", stay(() => { CMP_FORCE_QR = true; compactDraw(); })),
     tile(t("touch"), "", done(() => go("/settings/touch?from=compact"))),
-    tile(t("power"), "", done(powerDialog)),
-    tile(S.theme === "light" ? t("cmp_t_dark") : t("cmp_t_light"), "", done(async () => {
+    tile(t("power"), "", done(() => powerDialog(again))),
+    tile(S.theme === "light" ? t("cmp_t_dark") : t("cmp_t_light"), "", stay(async () => {
       S.theme = S.theme === "light" ? "dark" : "light"; applyTheme(S.theme);
       await api("/api/theme", { theme: S.theme }).catch(() => 0);
     }))),
-    h("button", { class: "btn cmp-menu", id: "cmp-close", onclick: () => close() }, t("close"))]);
+    h("button", { class: "btn cmp-menu", id: "cmp-close", onclick: () => { close(); qset({ menu: null }); compactDraw(); } }, t("close"))]);
 }
 
 /* --------------------------------------------------------- last logs ---- */
@@ -772,7 +786,6 @@ function logsPage() {
   compactStop();
   closeOsk();
   const level = LG_LEVELS.some(([l]) => l === qget("level")) ? qget("level") : "normal";
-  const back = qget("from") === "compact" || S.compact ? "/compact" : "/menu";
   let follow = true;
   const box = h("div", { class: "lg-lines", id: "lg-lines" }, busy("..."));
   const note = h("div", { class: "lg-note", id: "lg-note", hidden: true }, t("lg_paused"));
@@ -783,7 +796,7 @@ function logsPage() {
   const lvBtn = ([l, k]) => h("button", { class: "btn lg-lv" + (l === level ? " on" : ""), id: "lg-" + l, "aria-pressed": l === level ? "true" : "false",
     onclick: () => { if (l !== level) { qset({ level: l === "normal" ? null : l }); logsPage(); } } }, t(k));
   app.replaceChildren(h("div", { class: "lg", id: "logs" },
-    h("div", { class: "lg-head" }, h("button", { class: "btn lg-back", id: "lg-back", onclick: () => go(back) }, "← " + t("back")), LG_LEVELS.map(lvBtn)),
+    h("div", { class: "lg-head" }, h("button", { class: "btn lg-back", id: "lg-back", onclick: () => goBack(menuPath()) }, "← " + t("back")), LG_LEVELS.map(lvBtn)),
     box, note,
     h("div", { class: "lg-foot" },
       h("button", { class: "btn", id: "lg-older", onclick: () => pageBy(-1) }, "▲ " + t("lg_up")),
@@ -866,12 +879,12 @@ function consoleDialog() {
         h("button", { class: "btn", onclick: () => out.replaceChildren() }, t("cancel")))));
   }
 }
-function powerDialog() {
+function powerDialog(then) {
   const close = modal([h("h2", {}, t("power")), h("p", { class: "dim" }, t("sure")),
     h("div", { class: "row" },
       h("button", { class: "btn primary", onclick: () => doPower("reboot") }, t("restart")),
       h("button", { class: "btn danger", onclick: () => doPower("poweroff") }, t("shutdown")),
-      h("button", { class: "btn", onclick: () => close() }, t("cancel")))]);
+      h("button", { class: "btn", id: "power-cancel", onclick: () => { close(); if (typeof then === "function") then(); } }, t("cancel")))]);
   // v6: the boot screen says "Restarting" / "Shutting down" from here to the dark (or back).
   async function doPower(a) { await api("/api/power", { action: a }).catch(() => 0); location.href = "/screen"; }
 }
@@ -1119,7 +1132,7 @@ function roleItem(id, sel, onpick) {
   return h("button", { class: "item" + (sel ? " sel" : ""), id: "role-" + id, onclick: onpick },
     h("span", { class: "grow", style: "white-space:normal" }, h("strong", {}, ROLE_NAME[id]), h("br"), h("span", { class: "dim" }, t("role_" + id + "_d"))));
 }
-function modeDialog() {
+function modeDialog(then) {
   const now = roleNow();
   let to = null;
   const out = h("div", {});
@@ -1140,13 +1153,13 @@ function modeDialog() {
     catch (e) { out.replaceChildren(msg("bad", errText(e))); yes.disabled = false; }
   } }, t("role_yes"));
   const close = modal([h("h2", {}, t("role_change")), list, ask,
-    h("div", { class: "row" }, yes, h("button", { class: "btn", onclick: () => close() }, t("cancel"))), out]);
+    h("div", { class: "row" }, yes, h("button", { class: "btn", id: "mode-cancel", onclick: () => { close(); if (typeof then === "function") then(); } }, t("cancel"))), out]);
 }
 async function rerun() { await api("/api/reopen", {}); sessionStorage.setItem("wizstep", "0"); sessionStorage.removeItem("wizmode"); WMODE = null; go("/setup"); }
 function sub(title, body, back) {
   // v7.4.1: a page opened from the compact screen's menu goes back there, not to Settings it never came through.
-  const back_to = qget("from") === "compact" ? ["/compact", t("back")] : ["/settings", t("settings")];
-  shell(title, [h("p", {}, h("button", { class: "btn sm", id: "sub-back", onclick: () => go(back_to[0]) }, "← " + back_to[1])), h("h1", {}, title), body], { home: true, back: back_to });
+  const back_to = qget("from") === "compact" ? [menuPath(), t("back"), goBack] : ["/settings", t("settings"), go];
+  shell(title, [h("p", {}, h("button", { class: "btn sm", id: "sub-back", onclick: () => back_to[2](back_to[0]) }, "← " + back_to[1])), h("h1", {}, title), body], { home: true, back: back_to });
 }
 
 /* ---------------------------------------------------------- keyboard ----- */
@@ -1280,7 +1293,7 @@ async function soundPage() {
 // server proxies it: /api/nunki). Live / Pause / Black and the tournament per hall screen, Nunki's sound on or off
 // and the box's volume. Asked again every three seconds; a Nunki that is down or too old is said plainly.
 const NK_MODES = ["live", "paused", "black"];
-function nkBack() { return qget("from") === "compact" ? ["/compact", t("back")] : [S.compact ? "/compact" : "/menu", t("menu")]; }
+function nkBack() { return qget("from") === "compact" ? [menuPath(), t("back"), goBack] : [menuPath(), t("menu")]; }
 function nkReason(reason) { return t({ down: "nk_down", old: "nk_old", refused: "nk_refused" }[reason] || "nk_bad"); }
 // source changes: a 404 means a Nunki before 0.8.0, a refusal carries Nunki's own sentence (shown as text, never as HTML)
 function nkSrcReason(r) { return r.reason === "old" ? t("nk_src_old") : r.reason === "refused" && r.message ? r.message : nkReason(r.reason); }
@@ -1478,7 +1491,7 @@ function lbKeep(seconds, back) {
   const n = h("b", { id: "lb-left" }, String(left));
   const close = modal([h("h2", {}, t("lb_keep_q")), h("p", {}, t("lb_keep_d"), " ", n, " ", t("seconds")),
     h("div", { class: "row lb-nav" },
-      h("button", { class: "btn primary lb-big", id: "lb-keep", onclick: async () => { stop(); await api("/api/liveboards/keep", {}).catch(() => 0); go(back); } }, t("keep")),
+      h("button", { class: "btn primary lb-big", id: "lb-keep", onclick: async () => { stop(); await api("/api/liveboards/keep", {}).catch(() => 0); goBack(back); } }, t("keep")),
       h("button", { class: "btn lb-big", id: "lb-undo", onclick: async () => { stop(); await api("/api/liveboards/undo", {}).catch(() => 0); lbDone(t("lb_reverted"), back); } }, t("revert")))]);
   // the server goes back by itself whatever happens here; this only says so
   const stop = () => { clearInterval(LB_COUNT); LB_COUNT = null; close(); };
@@ -1486,16 +1499,17 @@ function lbKeep(seconds, back) {
   LB_COUNT = setInterval(() => { left -= 1; n.textContent = String(Math.max(0, left)); if (left <= 0) { stop(); lbDone(t("lb_reverted"), back); } }, 1000);
 }
 function lbDone(text, back) {
-  shell(t("lb"), [msg("ok", text), h("div", { class: "row lb-nav" }, h("button", { class: "btn primary lb-big", id: "lb-back", onclick: () => go(back) }, t("back")))], { home: true });
+  shell(t("lb"), [msg("ok", text), h("div", { class: "row lb-nav" }, h("button", { class: "btn primary lb-big", id: "lb-back", onclick: () => goBack(back) }, t("back")))], { home: true });
 }
 async function liveBoardsPage() {
-  const back = qget("from") === "compact" || S.compact ? "/compact" : "/menu";
+  const back = menuPath();
+  const backBtn = [back, t("back"), goBack];
   let r;
-  try { r = await api("/api/liveboards"); } catch (e) { shell(t("lb"), [msg("bad", errText(e))], { home: true, back: [back, t("back")] }); return; }
+  try { r = await api("/api/liveboards"); } catch (e) { shell(t("lb"), [msg("bad", errText(e))], { home: true, back: backBtn }); return; }
   const d = r.displays;
-  if (d.role !== "nunki") { shell(t("lb"), [msg("warn", t("not_nunki"))], { home: true, back: [back, t("back")] }); return; }
+  if (d.role !== "nunki") { shell(t("lb"), [msg("warn", t("not_nunki"))], { home: true, back: backBtn }); return; }
   const nk = r.nunki.ok ? r.nunki.state : null;
-  if (!nk) { shell(t("lb"), [msg("bad", nkReason(r.nunki.reason))], { home: true, back: [back, t("back")] }); return; }
+  if (!nk) { shell(t("lb"), [msg("bad", nkReason(r.nunki.reason))], { home: true, back: backBtn }); return; }
   // which monitor is screen 1: the kiosk's own order (swap included); its modes from the kernel
   const outs = (d.plan.outputs || []).map((o) => Object.assign({}, o, { modes: ((d.connected || []).find((c) => c.connector === o.connector) || {}).modes || [] }));
   const two = outs.length >= 2;
@@ -1606,9 +1620,9 @@ async function liveBoardsPage() {
         short() ? null : ident),
       h("div", { class: "lb-body" }, body), status,
       h("div", { class: "row lb-nav" },
-        h("button", { class: "btn lb-big", id: "lb-prev", onclick: () => (step === 0 ? go(back) : (step--, draw())) }, step === 0 ? t("cancel") : t("back")),
+        h("button", { class: "btn lb-big", id: "lb-prev", onclick: () => (step === 0 ? goBack(back) : (step--, draw())) }, step === 0 ? t("cancel") : t("back")),
         short() ? ident : null, nextBtn)],
-    { home: true, back: [back, t("back")] });
+    { home: true, back: backBtn });
   }
   draw();
   // the kiosk had to start again for a new resolution (this panel with it): the question is still open, ask it again
