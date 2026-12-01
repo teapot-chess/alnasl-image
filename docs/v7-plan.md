@@ -12,7 +12,7 @@ One box, one job. "Master slave is simple" stays simple: there are just four wor
 |---|---|---|---|
 | `alnasl` (was master, the default) | Alnasl + the hall screen | `http://localhost:4040/` | 4040 |
 | `arkab` (was slave) | Arkab, the board bridge | `http://localhost:4050/` | 4050 |
-| `polis` | Polis, the print station, + CUPS | `http://localhost:4061/` | none (it dials out) |
+| `polis` | Polis, the print station, + CUPS | `http://localhost:4061/` | 4061 since 7.7.5 (PIN) |
 | `nunki` | Nunki, the announcer, + espeak-ng and ALSA | `http://localhost:4062/` | 4062 since 7.7.5 (PIN) |
 
 - `/var/lib/alnasl-setup/mode` holds the role word. `master` and `slave` are read as `alnasl` and `arkab`,
