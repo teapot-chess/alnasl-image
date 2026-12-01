@@ -117,6 +117,10 @@ menu and the role's own page. It needs nobody to touch it:
   the PIN now, a new one through the on-screen keyboard, or a new random one), Wi-Fi (the network page and its on-screen keyboard; the phone through the QR code does
   the same), Last logs, Update, Show the QR code, Touch screen (calibration), Restart or shut down (asks first).
   Everything else stays on the phone.
+- **Back** (v7.7.5) returns to where you came from: a page opened from the menu goes back to the menu, Live boards
+  opened from Hall screens goes back to Hall screens, Cancel under Use or Restart returns to the menu. The top bar's
+  Menu button opens the menu. Until 7.7.4 all of these landed on the status screen. A page the browser was restarted
+  onto has nothing behind it, and its Back opens the menu.
 - **Last logs** (v7.7, `/logs`, `GET /api/logs?level=normal|warning|error`): the last 200 journal lines of the units
   Diagnostics reads, merged, newest at the bottom, redacted like the diagnostics. Normal is every level, Warnings is
   `journalctl -p warning`, Errors `-p err`. It follows the end every three seconds; scrolled up, it holds still until
