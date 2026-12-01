@@ -120,7 +120,7 @@ menu and the role's own page. It needs nobody to touch it:
 - **Last logs** (v7.7, `/logs`, `GET /api/logs?level=normal|warning|error`): the last 200 journal lines of the units
   Diagnostics reads, merged, newest at the bottom, redacted like the diagnostics. Normal is every level, Warnings is
   `journalctl -p warning`, Errors `-p err`. It follows the end every three seconds; scrolled up, it holds still until
-  Newest. A stylus is a mouse to X (a drag selects text), so Older and the down arrow page through it. Read-only.
+  Newest. Older and the down arrow page through it, and so does a drag. Read-only.
 - **Update** (v7.7) is Settings > System updates itself (`/settings/updates?from=compact`): version, check, install,
   "Upgrade to vN", progress and result, each install or upgrade behind its confirmation. Bigger buttons, no update-address
   field. One updater, two ways in. Without a stylus there is no button and nothing is missed.
@@ -128,6 +128,23 @@ menu and the role's own page. It needs nobody to touch it:
 
 The page polls `/api/compact` every four seconds; the two minutes count from this boot's first poll.
 `compact_test.exs` covers the selection and the timer; `verify.sh` runs the same in the image.
+
+## No scrolling to get at a button (v7.7.5)
+
+On a panel 360 px high or less the pages are cut to fit (`short()` in app.js, the `max-height: 360px` rules in
+app.css):
+
+- the stylus menu: four tiles beside each other, all of them and Close on one screen;
+- Hall screens: a tab per hall screen, and More (Live boards, sound, volume, Nunki's version);
+- Screens: the tabs Layout, Monitors, Tournaments, with Save under each;
+- Live boards: Identify screens sits between Back and Next, the resolution is asked one monitor at a time, and not
+  at all when no monitor is connected (on any screen size).
+
+What can still be longer than the panel, a long list of tournaments, moves under a dragged stylus. X reports the
+stylus as a mouse, for which Chromium scrolls nothing, so app.js does it (`scroller`, from 10 px of movement; the
+click that ends a drag is dropped). The scrollbar is then 4 px and only shows where you are.
+
+The Web page address of a hall screen is typed on the on-screen keyboard; until v7.7.5 its dialog opened none.
 
 ## Measured, and not
 

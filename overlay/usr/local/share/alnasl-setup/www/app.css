@@ -367,6 +367,9 @@ input.range { flex: 1; min-width: 180px; height: 44px; accent-color: var(--accen
 .nk-tour { width: 100%; margin-top: 10px; justify-content: flex-start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nk-audio { margin: 4px 0 12px; } .nk-audio .seg { flex: 1; } .nk-audio .seg .btn { min-height: 56px; }
 .nk-sound .row .range { flex: 1; }
+.nk-url { width: 100%; min-height: 40px; margin-bottom: 8px; padding: 0 10px; font: inherit; color: var(--text); background: var(--bg);
+  border: 1px solid var(--line); border-radius: var(--r); }
+body.osk-open #osk { z-index: 60; }   /* a field in a dialog: the keys go over it, Done brings its buttons back */
 .nk-list .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--bad); flex: none; } .nk-list .dot.ok { background: var(--ok); }
 .lay-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
 .lay { display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: 14px; border: 1px solid var(--line); background: var(--panel2);
@@ -389,6 +392,57 @@ input.range { flex: 1; min-width: 180px; height: 44px; accent-color: var(--accen
   .rm-login { gap: 10px; flex-wrap: nowrap; } .rm-url { font-size: 11px; }
 }
 :root[data-light] .btn.on { color: var(--on-accent); }
+
+/* v7.7.5: nothing on a panel runs off the bottom by design, and what still can (a long list) moves under a dragged
+   stylus (app.js scroller), so the scrollbar there only says how far down the page is. */
+:root.panel body { user-select: none; -webkit-user-select: none; }
+:root.panel ::-webkit-scrollbar { width: 4px; }
+:root.panel ::-webkit-scrollbar-thumb { background: var(--thumb-big); border: 0; border-radius: 2px; min-height: 32px; }
+@media (max-height: 360px) {
+  /* hall screens: a tab per screen and one for the rest */
+  .nk-tabs .tab { min-height: 38px; }
+  .nk-screen > h2 { display: none; }
+  .nk-screen .seg + .seg { margin-top: 6px; }
+  .nk-tabs ~ .nk-screen .seg .btn { min-height: 54px; }
+  .nk-tabs ~ .nk-screen { margin-bottom: 0; }
+  .nk-url-line { margin: 4px 0 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .nk-line { margin: 4px 0; }
+  .nk-audio { margin: 8px 0; }
+  .nk-sound { margin-bottom: 4px; }
+  /* screens: three tabs, the tab names the card */
+  .scr-pane .card > h2, .scr-pane .card > p.small { display: none; }
+  .scr-pane > p { margin: 0 0 4px; }
+  .scr-pane .card { padding: 6px 10px; margin-bottom: 4px; }
+  .scr-pane .lay-grid { grid-template-columns: repeat(3, 1fr); gap: 5px; }
+  .scr-pane .lay { padding: 5px; gap: 3px; border-radius: 10px; }
+  .scr-pane .lay .t { font-size: 12px; line-height: 1.15; }
+  .scr-pane .lay-pic { gap: 3px; }
+  .scr-pane .lay-mon { font-size: 8px; overflow: hidden; }
+  .scr-foot .btn { flex: 1; }
+  .scr-pane .card .row > .btn { flex: 1; font-size: 14px; padding: 0 6px; }
+  /* live boards: the step count beside the heading, and Back and Next stay in reach under a long list */
+  .lb-head { float: right; margin: 0; }
+  .lb-nav { position: sticky; bottom: 0; background: var(--bg); padding: 2px 0; }
+  .lb-ident { flex: 1; }
+  .lb-body .lb-grid > .lb-opt { min-height: 42px; }
+  .lb-grid.lb-counts-0 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .lb-counts-0 .lb-opt:nth-child(n + 8) { font-size: 14px; padding: 0 2px; }
+  #nk-liveboards { flex: 1; }
+  #modal .lb-nav { background: var(--panel); }
+}
+/* the stylus menu: fourteen tiles and Close on one panel, four beside each other */
+@media (max-height: 360px) and (orientation: landscape) {
+  .cmp-tiles { grid-template-columns: repeat(4, 1fr); gap: 5px; margin-bottom: 5px; }
+  .cmp-tiles .tile { min-height: 54px; padding: 2px 4px; align-items: center; justify-content: center; text-align: center; }
+  .cmp-tiles .tile .t { font-size: 15px; line-height: 1.15; }
+  #modal .box:has(.cmp-tiles) { padding: 6px; }
+  #modal .box:has(.cmp-tiles) .cmp-menu { min-height: 40px; margin: 0; }
+}
+@media (max-height: 260px) and (orientation: landscape) {
+  .cmp-tiles .tile { min-height: 38px; }
+  .cmp-tiles .tile .t { font-size: 12px; }
+  #modal .box:has(.cmp-tiles) .cmp-menu { min-height: 32px; }
+}
 /* v7.5: the "Try it" step of the stylus calibration: a dot where the stylus lands, Keep / Undo at 44 px. */
 .calib-dot { position: absolute; display: none; width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 50%; border: 2px solid var(--accent); pointer-events: none; }
 .calib-dot::after { content: ""; position: absolute; left: 17px; top: 17px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }

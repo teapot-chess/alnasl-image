@@ -159,9 +159,9 @@ const TX = {
     nk_old: "This Nunki is too old for these buttons. Update Nunki (or the box), then try again.", nk_refused: "Nunki said no to that.",
     nk_bad: "Nunki answered something this page does not understand.", nk_screen: "Hall screen %s", nk_live: "Live", nk_paused: "Pause", nk_black: "Black",
     nk_tour: "Tournament", nk_auto: "Nunki's choice", nk_pick: "Which tournament on hall screen %s?", nk_sound: "Sound", nk_on: "On", nk_off: "Off",
-    nk_status: "Nunki %s, %s of %s tournaments connected", nk_one: "This Nunki drives one hall screen.", nk_src: "Shows", nk_src_hall: "Broadcast", nk_src_web: "Web page", nk_src_old: "This Nunki is older than 0.8.0 and cannot change what a screen shows. Update Nunki (or the box), then try again.", nk_src_pick: "Web page on hall screen %s", nk_src_url: "Address (https://...)", nk_src_set: "Show it", nk_src_none: "No address yet.", nk_countdown: "Countdown running",
+    nk_status: "Nunki %s, %s of %s tournaments connected", nk_more: "More", nk_one: "This Nunki drives one hall screen.", nk_src: "Shows", nk_src_hall: "Broadcast", nk_src_web: "Web page", nk_src_old: "This Nunki is older than 0.8.0 and cannot change what a screen shows. Update Nunki (or the box), then try again.", nk_src_pick: "Web page on hall screen %s", nk_src_url: "Address (https://...)", nk_src_set: "Show it", nk_src_none: "No address yet.", nk_countdown: "Countdown running",
     scr: "Screens", scr_tile: "One or two monitors, which is which", scr_only: "Only a Nunki box drives two monitors. Switch the box to Nunki first.",
-    scr_1: "1. What the monitors show", scr_2: "2. Which monitor is which", scr_3: "3. Turned", scr_4: "4. Tournaments", scr_conn: "Connected now: %s",
+    scr_1: "1. What the monitors show", scr_2: "2. Which monitor is which", scr_3: "3. Turned", scr_4: "4. Tournaments", scr_conn: "Connected now: %s", scr_t1: "Layout", scr_t2: "Monitors", scr_t3: "Tournaments",
     scr_none: "no monitor", scr_ident: "Identify screens", scr_ident_d: "Puts a big number on every monitor for eight seconds.", scr_swap: "Swap the two monitors",
     scr_save: "Save and restart the screens", scr_saved: "Saved. The screens restart with it; this takes about half a minute.",
     scr_fallback: "Only one monitor is connected: it shows the broadcast until the second comes back.", scr_tour_later: "Nunki is not answering; pick the tournaments later under Hall screens.",
@@ -348,12 +348,12 @@ const TX = {
     nk_old: "Deze Nunki is te oud voor deze knoppen. Werk Nunki (of de kast) bij en probeer het opnieuw.", nk_refused: "Nunki weigerde dat.",
     nk_bad: "Nunki antwoordde iets wat deze pagina niet begrijpt.", nk_screen: "Zaalscherm %s", nk_live: "Live", nk_paused: "Pauze", nk_black: "Zwart",
     nk_tour: "Toernooi", nk_auto: "Keuze van Nunki", nk_pick: "Welk toernooi op zaalscherm %s?", nk_sound: "Geluid", nk_on: "Aan", nk_off: "Uit",
-    nk_status: "Nunki %s, %s van %s toernooien verbonden", nk_one: "Deze Nunki stuurt één zaalscherm.", nk_src: "Toont", nk_src_hall: "Uitzending", nk_src_web: "Webpagina",
+    nk_status: "Nunki %s, %s van %s toernooien verbonden", nk_more: "Meer", nk_one: "Deze Nunki stuurt één zaalscherm.", nk_src: "Toont", nk_src_hall: "Uitzending", nk_src_web: "Webpagina",
     nk_src_old: "Deze Nunki is ouder dan 0.8.0 en kan niet veranderen wat een scherm toont. Werk Nunki (of de kast) bij en probeer het opnieuw.",
     nk_src_pick: "Webpagina op zaalscherm %s", nk_src_url: "Adres (https://...)", nk_src_set: "Tonen", nk_src_none: "Nog geen adres.", nk_countdown: "Aftellen loopt",
     nk_src_boards: "Live borden", cmp_t_lang: "Taal",
     scr: "Schermen", scr_tile: "Eén of twee monitoren, welke is welke", scr_only: "Alleen een Nunki-kast stuurt twee monitoren. Zet de kast eerst op Nunki.",
-    scr_1: "1. Wat de monitoren tonen", scr_2: "2. Welke monitor is welke", scr_3: "3. Gedraaid", scr_4: "4. Toernooien", scr_conn: "Nu verbonden: %s",
+    scr_1: "1. Wat de monitoren tonen", scr_2: "2. Welke monitor is welke", scr_3: "3. Gedraaid", scr_4: "4. Toernooien", scr_conn: "Nu verbonden: %s", scr_t1: "Opstelling", scr_t2: "Monitoren", scr_t3: "Toernooien",
     scr_none: "geen monitor", scr_ident: "Schermen aanwijzen", scr_ident_d: "Zet acht seconden lang een groot nummer op elke monitor.", scr_swap: "De twee monitoren omwisselen",
     scr_save: "Opslaan en de schermen herstarten", scr_saved: "Opgeslagen. De schermen starten ermee opnieuw; dat duurt ongeveer een halve minuut.",
     scr_fallback: "Er is maar één monitor verbonden: die toont de uitzending tot de tweede terug is.", scr_tour_later: "Nunki antwoordt niet; kies de toernooien later bij Zaalschermen.",
@@ -395,6 +395,10 @@ function h(tag, attrs, ...kids) {
   return el;
 }
 const $ = (s, r = document) => r.querySelector(s);
+// replaceChildren as h() takes children: a missing one is missing, not the word "null" on the screen
+const put = (el, ...kids) => el.replaceChildren(...kids.flat(Infinity).filter((c) => c != null && c !== false));
+// a panel 360 px high or less: pages are cut into tabs and steps there instead of running off the bottom
+const short = () => window.matchMedia("(max-height: 360px)").matches;
 async function api(path, body) {
   const opt = body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json", "X-Alnasl-Setup": "1" }, body: JSON.stringify(body) };
   const r = await fetch(path, opt);
@@ -500,7 +504,7 @@ function oskPreview(typed) {
     v = "•".repeat(Math.max(0, v.length - (last ? 1 : 0))) + last;
     if (last) oskPeek = setTimeout(() => oskPreview(false), 1200);
   }
-  p.replaceChildren(
+  put(p,
     lab ? h("span", { class: "l" }, lab.textContent) : null,
     h("span", { class: "v" + (v ? "" : " empty") }, v || el.placeholder || ""),
     h("button", { type: "button", class: "w done", onpointerdown: (e) => { e.preventDefault(); closeOsk(); } }, t("done")));
@@ -518,6 +522,38 @@ function field(label, attrs) {
 /* ---------------------------------------------------------- routing ----- */
 function go(path) { history.pushState({}, "", path); route(); }
 window.addEventListener("popstate", route);
+
+// The panel's stylus is a mouse to X, and a mouse that drags selects text: a long page could only be moved by its
+// scrollbar. On the panel a drag moves what is under it, and the click that ends the drag is not a click.
+const DRAG_SLOP = 10;     // px: a resistive panel jitters on a plain tap
+let DRAG = null;
+function scroller(el) {
+  for (; el && el !== document.documentElement; el = el.parentElement) {
+    if (el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY)) return el;
+  }
+  return null;
+}
+document.addEventListener("pointerdown", (e) => {
+  DRAG = null;
+  // not on the things that use a drag themselves
+  if (!S.compact || e.pointerType !== "mouse" || e.button !== 0 || e.target.closest("input, select, textarea, #osk, .hold, .calib")) return;
+  const el = scroller(e.target);
+  if (el) DRAG = { el, y: e.clientY, top: el.scrollTop, moved: false };
+}, true);
+document.addEventListener("pointermove", (e) => {
+  if (!DRAG || !(e.buttons & 1)) return;
+  const d = e.clientY - DRAG.y;
+  if (!DRAG.moved && Math.abs(d) < DRAG_SLOP) return;
+  DRAG.moved = true;
+  DRAG.el.scrollTop = DRAG.top - d;
+}, true);
+document.addEventListener("pointerup", () => {
+  if (!DRAG || !DRAG.moved) { DRAG = null; return; }
+  DRAG = null;
+  const eat = (e) => { e.preventDefault(); e.stopPropagation(); };
+  window.addEventListener("click", eat, true);
+  setTimeout(() => window.removeEventListener("click", eat, true), 0);
+}, true);
 
 // Heartbeat: tells the box which page is open. The kiosk watchdog never restarts
 // the browser while this is fresh, and a browser that is restarted anyway
@@ -555,6 +591,7 @@ async function route() {
     LANG = S.lang === "nl" && NL_PAGES.includes(p) && roleNow() === "nunki" ? "nl" : "en";
     applyTheme(S.theme);
     if (WHERE === "hdmi") S.compact = false;   // the panel is compact; the HDMI monitor beside it is not
+    document.documentElement.classList.toggle("panel", !!S.compact);   // thin scrollbars where a drag scrolls
   } catch (e) { shell("", [msg("bad", t("error")), h("button", { class: "btn", onclick: route }, t("retry"))], { langToggle: false }); return; }
   ping();
   compactStop();
@@ -717,9 +754,9 @@ function compactMenu(r) {
 
 /* --------------------------------------------------------- last logs ---- */
 // v7.7: the stylus menu's Last logs. The journal of the box's services (the units Diagnostics reads), newest at the
-// bottom, read-only. It follows the end by itself every three seconds; scrolled up, it holds still until Newest. A
-// stylus is a mouse to X (a drag selects, it does not scroll), so Older and the down arrow page through it, and the
-// scrollbar is wide. Sized in vw/vh like the compact page: 320x240, 480x320 and 640x480 alike.
+// bottom, read-only. It follows the end by itself every three seconds; scrolled up, it holds still until Newest. Older
+// and the down arrow page through it, and on the panel so does a drag. Sized in vw/vh like the compact page:
+// 320x240, 480x320 and 640x480 alike.
 const LG_LEVELS = [["normal", "lg_normal"], ["warning", "lg_warn"], ["error", "lg_err"]];
 const lgTwo = (n) => String(n).padStart(2, "0");
 function lgTime(ms) {
@@ -1178,7 +1215,7 @@ async function printersPage() {
       try { const j = await api(path, { name }); status.replaceChildren(msg("ok", okText || t("sound_saved"))); if (j.printers) draw(j); }
       catch (e) { status.replaceChildren(msg("bad", errText(e))); }
     };
-    list.replaceChildren(
+    put(list,
       r.cups ? null : msg("warn", t("printer_cups_off")),
       r.printers.length ? h("div", { class: "list" }, r.printers.map((p) => h("div", { class: "item wrap", id: "printer-" + p.name },
         h("span", { class: "grow" }, h("strong", {}, p.name), " ", p.default ? h("span", { class: "pill" }, t("printer_default")) : null,
@@ -1252,7 +1289,7 @@ async function nunkiPage() {
   const holder = h("div", { id: "nk-state" }, busy("..."));
   const status = h("div", { id: "nk-msg" });
   const sound = h("div", { class: "card nk-sound", id: "nk-sound" });
-  let last = null;
+  let last = null, tab = null, state = null;
   const act = async (path, body) => {
     try {
       const r = await api(path, body);
@@ -1268,11 +1305,13 @@ async function nunkiPage() {
     draw();
   };
   const pickWeb = (sc, st) => {
-    const url = h("input", { type: "url", id: "nk-" + sc + "-url", class: "nk-url", placeholder: t("nk_src_url"), value: st.screens[sc].url || "" });
+    const url = h("input", { type: "url", id: "nk-" + sc + "-url", class: "nk-url", placeholder: t("nk_src_url"), value: st.screens[sc].url || "",
+      autocomplete: "off", autocapitalize: "off", spellcheck: "false", inputmode: "none", onfocus: () => openOsk(url), onclick: () => openOsk(url) });
+    const shut = () => { closeOsk(); close(); };
     const close = modal([h("h2", {}, tf("nk_src_pick", sc.slice(-1))), url,
       h("div", { class: "row" },
-        h("button", { class: "btn primary", id: "nk-" + sc + "-url-set", onclick: () => { const v = url.value.trim(); close(); setSource(sc, "web", v || null); } }, t("nk_src_set")),
-        h("button", { class: "btn", onclick: () => close() }, t("cancel")))]);
+        h("button", { class: "btn primary", id: "nk-" + sc + "-url-set", onclick: () => { const v = url.value.trim(); shut(); setSource(sc, "web", v || null); } }, t("nk_src_set")),
+        h("button", { class: "btn", onclick: () => shut() }, t("cancel")))]);
     url.focus();
   };
   const pickTournament = (sc, st) => {
@@ -1310,22 +1349,32 @@ async function nunkiPage() {
     try { r = await api("/api/nunki"); } catch (e) { r = { ok: false, reason: "down" }; }
     if (location.pathname !== "/nunki" || !$("#modal").hidden) return;
     if (!r.ok) { holder.replaceChildren(msg("bad", nkReason(r.reason))); last = null; return; }
-    const st = r.state;
-    const key = JSON.stringify(st);
+    state = r.state;
+    const key = JSON.stringify(state);
     if (key === last) return;
     last = key;
+    render(state);
+  }
+  // A tall screen shows every hall screen and the sound under each other. A panel has no room for that: a tab per
+  // hall screen, and one for the rest.
+  function render(st) {
     const conn = st.tournaments.filter((x) => x.connected).length;
-    holder.replaceChildren(
-      h("p", { class: "dim small nk-line", id: "nk-line" }, tf("nk_status", st.version || "?", conn, st.tournaments.length),
-        st.countdown ? "  |  " + t("nk_countdown") : ""),
-      h("div", { class: "nk-screens" }, Object.keys(st.screens).sort().map((sc) => screenCard(sc, st))),
-      st.two_screens ? null : h("p", { class: "dim small" }, t("nk_one")),
-      h("div", { class: "row" }, h("button", { class: "btn", id: "nk-liveboards",
-        onclick: () => go("/liveboards" + (qget("from") === "compact" ? "?from=compact" : "")) }, t("lb"))),
-      h("div", { class: "row nk-audio" }, h("span", {}, t("nk_sound")),
-        h("div", { class: "seg" },
-          h("button", { class: "btn" + (st.audio ? " on" : ""), id: "nk-audio-on", onclick: () => act("/api/nunki/audio", { enabled: true }) }, t("nk_on")),
-          h("button", { class: "btn" + (st.audio ? "" : " on"), id: "nk-audio-off", onclick: () => act("/api/nunki/audio", { enabled: false }) }, t("nk_off")))));
+    const names = Object.keys(st.screens).sort();
+    const line = h("p", { class: "dim small nk-line", id: "nk-line" }, tf("nk_status", st.version || "?", conn, st.tournaments.length),
+      st.countdown ? "  |  " + t("nk_countdown") : "");
+    const one = st.two_screens ? null : h("p", { class: "dim small" }, t("nk_one"));
+    const boards = h("div", { class: "row" }, h("button", { class: "btn", id: "nk-liveboards",
+      onclick: () => go("/liveboards" + (qget("from") === "compact" ? "?from=compact" : "")) }, t("lb")));
+    const audio = h("div", { class: "row nk-audio" }, h("span", {}, t("nk_sound")),
+      h("div", { class: "seg" },
+        h("button", { class: "btn" + (st.audio ? " on" : ""), id: "nk-audio-on", onclick: () => act("/api/nunki/audio", { enabled: true }) }, t("nk_on")),
+        h("button", { class: "btn" + (st.audio ? "" : " on"), id: "nk-audio-off", onclick: () => act("/api/nunki/audio", { enabled: false }) }, t("nk_off"))));
+    if (!short()) { put(holder, line, h("div", { class: "nk-screens" }, names.map((sc) => screenCard(sc, st))), one, boards, audio); return; }
+    if (tab !== "more" && !names.includes(tab)) tab = names[0];
+    const tabBtn = (id, label) => h("button", { class: "tab" + (tab === id ? " on" : ""), id: "nk-tab-" + id, onclick: () => { tab = id; render(state); } }, label);
+    put(holder,
+      h("div", { class: "tabs nk-tabs" }, names.map((sc) => tabBtn(sc, tf("nk_screen", sc.slice(-1)))), tabBtn("more", t("nk_more"))),
+      tab === "more" ? [boards, audio, sound, one, line] : [screenCard(tab, st), st.countdown ? line : null]);
   }
   // the box's volume (alnasl-sound), once: a slider redrawn under a finger is a slider nobody can use
   api("/api/sound").then((r) => {
@@ -1335,7 +1384,7 @@ async function nunkiPage() {
       onchange: () => api("/api/sound", { volume: Number(vol.value) }).catch((e) => status.replaceChildren(msg("bad", errText(e)))) });
     sound.replaceChildren(h("div", { class: "row" }, h("span", {}, t("volume")), vol, val));
   }).catch(() => sound.remove());
-  shell(t("nk"), [holder, sound, status], { home: true, back });
+  shell(t("nk"), [holder, short() ? null : sound, status], { home: true, back });
   draw();
   PAGE_TIMER = setInterval(draw, 3000);
 }
@@ -1388,15 +1437,25 @@ async function screensPage() {
       status.replaceChildren(msg("ok", t("scr_saved")));
     } catch (e) { status.replaceChildren(msg("bad", errText(e))); save.disabled = false; }
   } }, t("scr_save"));
-  sub(t("scr"), [
-    h("p", { class: "dim", id: "scr-conn" }, tf("scr_conn", conn)),
-    r.plan && r.plan.fallback ? msg("warn", t("scr_fallback")) : null,
-    h("div", { class: "card" }, h("h2", {}, t("scr_1")), lays),
-    h("div", { class: "card" }, h("h2", {}, t("scr_2")), h("p", { class: "dim small" }, t("scr_ident_d")), h("div", { class: "row" }, ident, swap)),
-    h("div", { class: "card" }, h("h2", {}, t("scr_3")), h("div", { class: "row" },
-      h("label", { class: "f" }, h("span", {}, "HDMI 0"), rotSel("rotate1")), h("label", { class: "f" }, h("span", {}, "HDMI 1"), rotSel("rotate2")))),
-    h("div", { class: "card" }, h("h2", {}, t("scr_4")), tours),
-    h("div", { class: "row" }, save), status]);
+  const connected = h("p", { class: "dim", id: "scr-conn" }, tf("scr_conn", conn));
+  const fallback = r.plan && r.plan.fallback ? msg("warn", t("scr_fallback")) : null;
+  const layCard = h("div", { class: "card" }, h("h2", {}, t("scr_1")), lays);
+  const whichCard = h("div", { class: "card" }, h("h2", {}, t("scr_2")), h("p", { class: "dim small" }, t("scr_ident_d")), h("div", { class: "row" }, ident, swap));
+  const turnCard = h("div", { class: "card" }, h("h2", {}, t("scr_3")), h("div", { class: "row" },
+    h("label", { class: "f" }, h("span", {}, "HDMI 0"), rotSel("rotate1")), h("label", { class: "f" }, h("span", {}, "HDMI 1"), rotSel("rotate2"))));
+  const tourCard = h("div", { class: "card" }, h("h2", {}, t("scr_4")), tours);
+  const foot = h("div", { class: "row scr-foot" }, save);
+  if (!short()) { sub(t("scr"), [connected, fallback, layCard, whichCard, turnCard, tourCard, foot, status]); return; }
+  // a panel: the same cards behind three tabs, Save under all of them. Hidden, not rebuilt: a choice made stays.
+  const panes = [["scr_t1", [layCard]], ["scr_t2", [connected, fallback, whichCard, turnCard]], ["scr_t3", [tourCard]]]
+    .map(([k, kids]) => [k, h("div", { class: "scr-pane" }, kids)]);
+  const tabs = h("div", { class: "tabs scr-tabs" });
+  const show = (key) => {
+    panes.forEach(([k, el]) => { el.hidden = k !== key; });
+    put(tabs, panes.map(([k]) => h("button", { class: "tab" + (k === key ? " on" : ""), id: k.replace("_", "-"), onclick: () => show(k) }, t(k))));
+  };
+  show("scr_t1");
+  sub(t("scr"), [tabs, panes.map(([, el]) => el), foot, status]);
 }
 
 /* ------------------------------------------------- live boards on HDMI -- */
@@ -1449,7 +1508,6 @@ async function liveBoardsPage() {
     s: [cur("hdmi1"), !two ? null : lay === "mirror" ? { show: "mirror", boards: "" } : lay === "single" ? { show: "off", boards: "" } : cur("hdmi2")],
     modes: [d.config.mode1 || "auto", d.config.mode2 || "auto"],
   };
-  const steps = ["tour", "s0"].concat(two ? ["s1"] : [], ["res", "sum"]);
   let step = 0;
   const status = h("div", { id: "lb-msg" });
   const pick = (on, id, label, fn, extra) => h("button", { class: "btn lb-opt" + (on ? " on" : "") + (extra ? " " + extra : ""), id, onclick: () => { fn(); draw(); } }, label);
@@ -1475,19 +1533,27 @@ async function liveBoardsPage() {
     const s = W.s[i];
     const start = i === 0 ? 1 : lbLast(W.s[0] && W.s[0].show === "boards" ? W.s[0].boards : "") + 1;
     const counts = LB_COUNTS.map((n) => { const sel = lbRange(start, n); return pick(s.show === "boards" && s.boards === sel, "lb-" + i + "-n" + n, String(n), () => { W.s[i] = { show: "boards", boards: sel }; }); });
+    const hall = pick(s.show === "hall", "lb-" + i + "-hall", t("lb_hall"), () => { W.s[i] = { show: "hall", boards: "" }; });
+    const joined = short() && i === 0;
     return [h("h2", {}, scrName(i)), h("p", { class: "dim small" }, t("lb_how")),
-      h("div", { class: "lb-grid", id: "lb-" + i + "-counts" }, counts,
+      h("div", { class: "lb-grid lb-counts-" + i, id: "lb-" + i + "-counts" }, counts,
         i === 0 ? pick(s.show === "boards" && s.boards === "", "lb-0-all", t("lb_all"), () => { W.s[0] = { show: "boards", boards: "" }; }) : null,
-        h("button", { class: "btn lb-opt" + (s.show === "boards" && /-/.test(s.boards) && !counts.some((c) => c.classList.contains("on")) ? " on" : ""), id: "lb-" + i + "-range", onclick: () => rangeDialog(i) }, t("lb_range"))),
-      h("div", { class: "lb-grid lb-other" },
+        h("button", { class: "btn lb-opt" + (s.show === "boards" && /-/.test(s.boards) && !counts.some((c) => c.classList.contains("on")) ? " on" : ""), id: "lb-" + i + "-range", onclick: () => rangeDialog(i) }, t("lb_range")),
+        joined ? hall : null),
+      joined ? null : h("div", { class: "lb-grid lb-other" },
         i === 1 ? pick(s.show === "mirror", "lb-1-mirror", t("lb_same"), () => { W.s[1] = { show: "mirror", boards: "" }; }) : null,
-        pick(s.show === "hall", "lb-" + i + "-hall", t("lb_hall"), () => { W.s[i] = { show: "hall", boards: "" }; }),
+        hall,
         i === 1 ? pick(s.show === "off", "lb-1-off", t("lb_off"), () => { W.s[1] = { show: "off", boards: "" }; }) : null),
       h("p", { class: "lb-now", id: "lb-" + i + "-now" }, lbWhat(s))];
   }
   const resAsked = (i) => outs[i] && (i === 0 || (W.s[1] && W.s[1].show !== "off" && W.s[1].show !== "mirror"));
-  function resStep() {
-    return [h("h2", {}, t("lb_res")), ...[0, 1].filter(resAsked).map((i) => h("div", { class: "lb-res", id: "lb-res-" + i },
+  // The steps there are to take now: no resolution to choose without a monitor, and on a panel one monitor's at a time.
+  function stepList() {
+    const res = [0, 1].filter(resAsked);
+    return ["tour", "s0"].concat(two ? ["s1"] : [], !res.length ? [] : short() ? res.map((i) => "res" + i) : ["res"], ["sum"]);
+  }
+  function resStep(which) {
+    return [h("h2", {}, t("lb_res")), ...which.filter(resAsked).map((i) => h("div", { class: "lb-res", id: "lb-res-" + i },
       h("p", { class: "dim small" }, scrName(i)),
       h("div", { class: "lb-grid" },
         pick(W.modes[i] === "auto", "lb-res-" + i + "-auto", tf("lb_automode", outs[i].modes[0] || "?"), () => { W.modes[i] = "auto"; }),
@@ -1526,16 +1592,22 @@ async function liveBoardsPage() {
     else lbDone(res.restart ? t("lb_restart") : t("lb_applied"), back);
   }
   function draw() {
+    const steps = stepList();
+    step = Math.min(step, steps.length - 1);
     const k = steps[step];
-    const body = k === "tour" ? tourStep() : k === "s0" ? screenStep(0) : k === "s1" ? screenStep(1) : k === "res" ? resStep() : sumStep();
+    const body = k === "tour" ? tourStep() : k === "s0" ? screenStep(0) : k === "s1" ? screenStep(1) :
+      k === "sum" ? sumStep() : resStep(k === "res" ? [0, 1] : [Number(k.slice(3))]);
     const last = step === steps.length - 1;
     const nextBtn = h("button", { class: "btn primary lb-big", id: last ? "lb-done" : "lb-next", onclick: (e) => (last ? done(e.currentTarget) : (step++, draw())) }, last ? t("lb_done") : t("next"));
+    const ident = two && (k === "s0" || k === "s1") ?
+      h("button", { class: "btn sm lb-ident", id: "lb-identify", onclick: () => api("/api/displays/identify", {}).catch(() => 0) }, t("scr_ident")) : null;
     shell(t("lb"), [
       h("div", { class: "lb-head" }, h("span", { class: "dim small", id: "lb-step" }, (step + 1) + " / " + steps.length),
-        two && (k === "s0" || k === "s1") ? h("button", { class: "btn sm", id: "lb-identify", onclick: () => api("/api/displays/identify", {}).catch(() => 0) }, t("scr_ident")) : null),
+        short() ? null : ident),
       h("div", { class: "lb-body" }, body), status,
       h("div", { class: "row lb-nav" },
-        h("button", { class: "btn lb-big", id: "lb-prev", onclick: () => (step === 0 ? go(back) : (step--, draw())) }, step === 0 ? t("cancel") : t("back")), nextBtn)],
+        h("button", { class: "btn lb-big", id: "lb-prev", onclick: () => (step === 0 ? go(back) : (step--, draw())) }, step === 0 ? t("cancel") : t("back")),
+        short() ? ident : null, nextBtn)],
     { home: true, back: [back, t("back")] });
   }
   draw();
