@@ -137,6 +137,12 @@ once it has nothing to do and a small shell watcher (`alnasl-netwatch`) starts i
 is a systemd socket and the server stops after five idle minutes. What starts what, what keeps each one running
 (some screens do), and what only a real Pi can show: `docs/on-demand.md`.
 
+## Debug images update over the air (7.7.6)
+
+`build.ps1 -DebugSsh -Publish -Version 7.7.x` signs a debug image and puts it in the GitHub prerelease
+`debug-index`, which debug images (and only they) read for their system updates. The public index never lists
+one. `docs/debug-ssh.md`.
+
 ## Tests
 
 - `cd setup-app && mix test`: ExUnit, runs locally (tests tagged `:unix` are skipped on Windows; the arm64 build

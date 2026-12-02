@@ -277,6 +277,13 @@ REL
 # DEBUG SSH IMAGE (build.ps1 -DebugSsh): never ship.
 DEBUG_SSH=1
 REL
+# v7.7.6: a debug image takes its updates from the debug index (build.ps1 -DebugSsh -Publish), not the public one, so a
+# debug box follows the debug builds with nothing to type. The address set in Settings still comes first.
+# The file is in the slot: an update to a normal image takes it away, and the box is back on the public index.
+[ "${ALNASL_DEBUG_SSH:-0}" = 1 ] && cat > $R/etc/alnasl/update.conf <<CONF
+# DEBUG IMAGE: updates come from the debug index (docs/debug-ssh.md).
+INDEX_URL=https://github.com/teapot-chess/alnasl-image/releases/download/debug-index/index.json
+CONF
 if grep -q 'ALNASL-PLACEHOLDER' $R/etc/alnasl/update-key.pub; then
   echo "WARNING: update-key.pub is the PLACEHOLDER: a box with this image installs no system update"
   [ "${ALNASL_RELEASE:-0}" = 1 ] && { echo "ALNASL_RELEASE=1 needs the real public key in overlay/etc/alnasl/update-key.pub"; exit 1; }
