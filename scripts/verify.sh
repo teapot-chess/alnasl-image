@@ -121,6 +121,8 @@ echo "  ########################################################################
 [ "${ALNASL_RELEASE:-0}" = 1 ] && bad "a RELEASE build with debug ssh in it" || ok "not a release build"
 [ "${ALNASL_DEBUG_SSH:-0}" = 1 ] && [ $DBG = 1 ] && ok "asked for (ALNASL_DEBUG_SSH=1) and flagged (/etc/alnasl/debug-ssh)" || bad "debug ssh flag and build switch disagree"
 grep -q '^DEBUG_SSH=1$' $R/etc/alnasl/image-release && ok "image-release says DEBUG_SSH=1" || bad "image-release lacks DEBUG_SSH=1"
+grep -q -x 'INDEX_URL=https://github.com/teapot-chess/alnasl-image/releases/download/debug-index/index.json' $R/etc/alnasl/update.conf 2>/dev/null \
+  && ok "update.conf: updates from the debug index (v7.7.6)" || bad "update.conf does not point at the debug index"
 for u in sshd.service sshd-keygen.service; do
   s=$(chroot $R systemctl is-enabled $u 2>&1 | tail -1); [ "$s" = enabled ] && ok "$u enabled" || bad "$u: $s"
 done
@@ -150,6 +152,7 @@ echo "$T" | grep -q -x -E 'permitrootlogin (without-password|prohibit-password)'
 else
 echo "== v6 lockdown: no ssh, nothing inbound but the hall's (v7.5: Tailscale opt-in, off)"
 grep -q '^DEBUG_SSH' $R/etc/alnasl/image-release && bad "image-release says DEBUG_SSH in a normal image" || ok "image-release: no DEBUG_SSH"
+[ -e $R/etc/alnasl/update.conf ] && bad "a normal image with update.conf (only debug images point elsewhere)" || ok "no update.conf: updates from the public index"
 for u in sshd.service sshd.socket sshd-keygen.service; do
   s=$(chroot $R systemctl is-enabled $u 2>&1 | tail -1)
   case "$s" in masked|*"No such file"*|*"not found"*|*"does not exist"*) ok "$u: ${s:0:40}" ;; *) bad "$u is $s (must be absent or masked)" ;; esac

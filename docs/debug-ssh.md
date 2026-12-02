@@ -39,8 +39,8 @@ Once it shows Connected, `ssh -i ~/.ssh/alnasl_debug root@<its 100.x address>` r
 policy lets every device of a tailnet reach every other; a box shared to you from another tailnet follows that
 tailnet's rules).
 
-Getting the image onto the box means writing the card: there is no other way, by design. A debug image is never in
-the release index, and a box only installs signed images from it. Writing the card replaces everything on it,
+Getting a debug image onto a box that has none means writing the card. A debug image is never in the public release
+index, and a box only installs signed images from an index. Writing the card replaces everything on it,
 the data partition too: Alnasl's database, the Wi-Fi, the PIN, the role, remote access. The box starts as new.
 Best: a second card for the debug image, so the box's own card stays as it is and goes back in afterwards.
 
@@ -54,6 +54,27 @@ Without any reflash: every normal image since 7.5 has Tailscale SSH (7.7.4 and l
 debug image). Remote access > Start, and the login link
 opened and approved by the person who wants to get in makes the box that person's machine in their tailnet:
 `tailscale ssh root@<box>` then works with Tailscale's own checks, and Leave undoes all of it.
+
+## Debug to debug over the air: the debug index (v7.7.6)
+
+A box that already runs a debug image takes the next debug image as a normal system update, from its own index:
+
+- `build.ps1 -DebugSsh -Publish -Version 7.7.x` builds the image, stops if `verify.log` has a FAIL, cuts the update
+  (`make-release.sh`), signs the image and `index.json` with `-SignKey` (default
+  `~/.alnasl-signing/alnasl-update.key`, checked against the image's `update-key.pub`), and replaces the files of
+  the GitHub prerelease `debug-index` (made the first time). Older debug images there are deleted.
+- Every debug image from 7.7.6 on has `/etc/alnasl/update.conf` with
+  `INDEX_URL=https://github.com/teapot-chess/alnasl-image/releases/download/debug-index/index.json`. The box checks
+  that index at night and from Settings like any other: nothing to type. An address set in Settings > System
+  updates still comes first.
+- A debug image before 7.7.6 has no `update.conf`: set that address once in Settings, then search and install.
+- Back to a normal image: set the address to the public index
+  (`https://github.com/teapot-chess/alnasl-image/releases/download/index/index.json`) and install the next public
+  release, or reflash. The normal image has no `update.conf`, so the box stays on the public index after that.
+- A normal box never sees the debug index unless someone types its address into Settings. The files are public
+  (the repository is), and they only let in the debug key.
+
+`verify.sh` checks both sides: a debug image points at the debug index, a normal image has no `update.conf`.
 
 ## Never ship it
 

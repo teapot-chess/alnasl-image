@@ -35,8 +35,14 @@ param(
   [switch]$Release,
   [string]$MinFrom = "",
   [string]$Notes = "",
-  [switch]$DebugSsh
+  [switch]$DebugSsh,
+  [switch]$Publish,
+  [string]$SignKey = "$HOME\.alnasl-signing\alnasl-update.key"
 )
+# -Publish (with -DebugSsh only): after the build, cut the system-image update for the debug image, sign it with
+# -SignKey and replace the GitHub release "debug-index" with it. Debug images read that index (update.conf), the
+# public index never lists a debug image. docs/debug-ssh.md.
+if ($Publish -and -not $DebugSsh) { throw "-Publish is for debug images (-DebugSsh); a public release is signed and published by hand" }
 if ($Version -notmatch '^[0-9]+\.[0-9]+(\.[0-9]+)?$') { throw "-Version must look like 6.1" }
 if ($MinFrom -and $MinFrom -notmatch '^[0-9]+\.[0-9]+(\.[0-9]+)?$') { throw "-MinFrom must look like 6.1" }
 if ($Notes -match "['`"\\]|\r|\n") { throw "-Notes: no quotes, backslashes or line breaks" }
@@ -147,5 +153,46 @@ if ($Release) {
   & scp @ssh "$Vm`:$W/release/*" $rel
   Write-Host "release files in $rel. Next, on the machine with the private key:"
   Write-Host "  scripts/sign-release.sh <private key> out/release/index.json out/release/alnasl-system-v$Version.img.zst"
+}
+
+if ($Publish) {
+  Write-Host "== debug update: verify.log first"
+  $fails = & ssh @ssh $Vm "grep -c -E '^ *FAIL' $W/verify.log || true"
+  if ([int]$fails -ne 0) { throw "verify.log has $fails FAIL line(s): not publishing" }
+  Write-Host "== debug update files"
+  $tag = "debug-index"
+  $repo = "teapot-chess/alnasl-image"
+  $dbg = Join-Path $out "debug-release"
+  if (Test-Path $dbg) { Remove-Item -Recurse -Force $dbg }
+  New-Item -ItemType Directory -Force $dbg | Out-Null
+  Vm-Run "rm -rf $W/debug-release && bash $W/make-release.sh $W/$Img $W/debug-release --notes 'Debug image (ssh on), never in the public index' --base-url https://github.com/$repo/releases/download/$tag/"
+  & scp @ssh "$Vm`:$W/debug-release/*" $dbg
+  $zst = Join-Path $dbg "alnasl-system-v$Version.img.zst"
+  $idx = Join-Path $dbg "index.json"
+  if (-not (Test-Path $zst)) { throw "no $zst" }
+  Write-Host "== sign"
+  $pub = Join-Path $here "overlay\etc\alnasl\update-key.pub"
+  foreach ($f in @($zst, $idx)) {
+    & openssl dgst -sha256 -sign $SignKey -out "$f.sig" $f
+    if ($LASTEXITCODE -ne 0) { throw "signing $f failed" }
+    & openssl dgst -sha256 -verify $pub -signature "$f.sig" $f | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "the signature of $f does not verify against the image's update-key.pub" }
+  }
+  Write-Host "== publish to the $tag release"
+  $ErrorActionPreference = "Continue"
+  & gh release view $tag -R $repo *> $null
+  $exists = ($LASTEXITCODE -eq 0)
+  $ErrorActionPreference = "Stop"
+  if (-not $exists) {
+    & gh release create $tag -R $repo --prerelease --title "Debug images (not for halls)" --notes "System updates for debug images (build.ps1 -DebugSsh -Publish): ssh on, root by the debug key. A box reads this only when its image is a debug image or its update address is set to it. docs/debug-ssh.md"
+    if ($LASTEXITCODE -ne 0) { throw "gh release create failed" }
+  }
+  $old = & gh release view $tag -R $repo --json assets --jq '.assets[].name'
+  & gh release upload $tag -R $repo --clobber $zst "$zst.sig" $idx "$idx.sig"
+  if ($LASTEXITCODE -ne 0) { throw "gh release upload failed" }
+  foreach ($a in $old) {
+    if ($a -like "alnasl-system-v*.img.zst*" -and $a -notlike "alnasl-system-v$Version.img.zst*") { & gh release delete-asset $tag $a -R $repo --yes }
+  }
+  Write-Host "published: https://github.com/$repo/releases/download/$tag/index.json (7.7.6+ debug boxes read it by themselves)"
 }
 Write-Host "done: $out"
