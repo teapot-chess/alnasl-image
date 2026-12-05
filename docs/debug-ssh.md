@@ -70,11 +70,11 @@ A box that already runs a debug image takes the next debug image as a normal sys
 - A debug image before 7.7.6 has no `update.conf`: set that address once in Settings, then search and install.
 - Back to a normal image: set the address to the public index
   (`https://github.com/teapot-chess/alnasl-image/releases/download/index/index.json`) and install the next public
-  release, or reflash. The normal image has no `update.conf`, so the box stays on the public index after that.
+  release, or reflash. A normal image's `update.conf` names the public index, so the box stays on it after that.
 - A normal box never sees the debug index unless someone types its address into Settings. The files are public
   (the repository is), and they only let in the debug key.
 
-`verify.sh` checks both sides: a debug image points at the debug index, a normal image has no `update.conf`.
+`verify.sh` checks both sides: a debug image points at the debug index, a normal image at the public one.
 
 ## Never ship it
 

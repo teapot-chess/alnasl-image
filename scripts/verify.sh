@@ -152,7 +152,7 @@ echo "$T" | grep -q -x -E 'permitrootlogin (without-password|prohibit-password)'
 else
 echo "== v6 lockdown: no ssh, nothing inbound but the hall's (v7.5: Tailscale opt-in, off)"
 grep -q '^DEBUG_SSH' $R/etc/alnasl/image-release && bad "image-release says DEBUG_SSH in a normal image" || ok "image-release: no DEBUG_SSH"
-[ -e $R/etc/alnasl/update.conf ] && bad "a normal image with update.conf (only debug images point elsewhere)" || ok "no update.conf: updates from the public index"
+grep -q -x 'INDEX_URL=https://github.com/teapot-chess/alnasl-image/releases/download/index/index.json' $R/etc/alnasl/update.conf 2>/dev/null && ok "update.conf: updates from the public index" || bad "a normal image's update.conf does not point at the public index"
 for u in sshd.service sshd.socket sshd-keygen.service; do
   s=$(chroot $R systemctl is-enabled $u 2>&1 | tail -1)
   case "$s" in masked|*"No such file"*|*"not found"*|*"does not exist"*) ok "$u: ${s:0:40}" ;; *) bad "$u is $s (must be absent or masked)" ;; esac
