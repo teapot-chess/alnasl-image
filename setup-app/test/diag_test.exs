@@ -88,6 +88,23 @@ defmodule AlnaslSetup.DiagTest do
       assert Diag.redact("Visit #{@login} to log in") == "Visit https://login.tailscale.com/a/<redacted> to log in"
       assert Diag.redact("key tskey-client-kXYZ-0123456789abcdef used") == "key tskey-<redacted> used"
     end
+
+    test "redacts S3, Litestream, and replica credentials" do
+      for line <- [
+            "access_key=AKIAEXAMPLE123",
+            "secret_key=TopSecretS3Key",
+            "LITESTREAM_ACCESS_KEY_ID=AKIAEXAMPLE123",
+            "LITESTREAM_SECRET_ACCESS_KEY=TopSecretS3Key",
+            "litestream=s3://user:pass@bucket/path",
+            "replica: s3://user:pass@bucket/path"
+          ] do
+        redacted = Diag.redact(line)
+        refute String.contains?(redacted, "AKIAEXAMPLE123")
+        refute String.contains?(redacted, "TopSecretS3Key")
+        refute String.contains?(redacted, "user:pass")
+        assert String.contains?(redacted, "<redacted>")
+      end
+    end
   end
 
   describe "the whole report, with every command and every file read answering with secrets" do

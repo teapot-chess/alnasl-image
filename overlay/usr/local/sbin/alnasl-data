@@ -14,12 +14,14 @@
 set -u
 DATA=/data
 STATE=/run/alnasl-data/state
+FAILED=/run/alnasl-data-failed
 DEFAULTS=/usr/share/alnasl/defaults
 LABEL=ALNASL_DATA
 mkdir -p /run/alnasl-data
 
 say() { echo "alnasl-data: $*"; }
 state() { echo "$*" > "$STATE"; say "$*"; }
+fail() { state "$*"; echo "$*" > "$FAILED"; exit 0; }
 
 # The partition / is on tells us the card; the data partition is number 4 of the same disk.
 rootdev=$(findmnt -n -o SOURCE / 2>/dev/null)
@@ -30,8 +32,7 @@ for p in /sys/class/block/"$disk"/"$disk"*; do
   [ "$(cat "$p/partition" 2>/dev/null)" = 4 ] && part=/dev/$(basename "$p")
 done
 if [ -z "$part" ] || [ ! -b "$part" ]; then
-  state "failed: no partition 4 on $disk (not the v6 card layout); running without the data partition"
-  exit 0
+  fail "failed: no partition 4 on $disk (not the v6 card layout); running without the data partition"
 fi
 
 # 1. grow to the end of the card (first boot; idempotent, cheap to ask every boot)
@@ -55,8 +56,7 @@ format() {
 if [ -z "$fstype" ]; then
   format "no file system on it"
 elif [ "$fstype" != ext4 ]; then
-  state "failed: $part holds $fstype, not ext4; left untouched, running without the data partition"
-  exit 0
+  fail "failed: $part holds $fstype, not ext4; left untouched, running without the data partition"
 fi
 
 # 3. check and mount (2 happens here too: the wipe flag is on the partition itself)
@@ -67,12 +67,10 @@ if [ $rc -ge 4 ]; then
 fi
 mkdir -p $DATA
 if ! mount -o noatime "$part" $DATA; then
-  state "failed: $part does not mount (e2fsck exit $rc); left untouched, running without the data partition"
-  exit 0
+  fail "failed: $part does not mount (e2fsck exit $rc); left untouched, running without the data partition"
 fi
 if [ -e $DATA/.alnasl-wipe ]; then
-  umount $DATA && format "factory reset" && mount -o noatime "$part" $DATA || {
-    state "failed: the factory reset could not format $part"; exit 0; }
+  umount $DATA && format "factory reset" && mount -o noatime "$part" $DATA || fail "failed: the factory reset could not format $part"
 fi
 
 # 4. the tree, and the bind mounts. dir PATH OWNER MODE
@@ -114,6 +112,7 @@ dir /var/log/journal root:systemd-journal 2755
 dir /etc/wpa_supplicant root:root 0755
 dir /etc/systemd/network/10-wired.network.d root:root 0755
 dir /etc/systemd/network/20-wireless.network.d root:root 0755
+dir /etc/systemd/timesyncd.conf.d root:root 0755
 dir /etc/alnasl root:root 0755
 # Settings that start from the image's defaults (the slot's /etc/alnasl/*.conf are symlinks to these).
 for f in etc/alnasl/keyboard.conf etc/alnasl/kiosk.conf; do
@@ -136,8 +135,10 @@ fi
 for d in /var/lib/alnasl /var/lib/arkab /var/lib/polis /var/lib/polis-update /var/lib/nunki /var/lib/nunki-update /var/lib/alnasl-tailscale /etc/cups \
          /var/lib/alnasl-setup /var/lib/alnasl-update /var/lib/alnasl-os-update \
          /var/lib/docker /var/lib/containerd /var/log/journal /etc/wpa_supplicant \
-         /etc/systemd/network/10-wired.network.d /etc/systemd/network/20-wireless.network.d; do
+         /etc/systemd/network/10-wired.network.d /etc/systemd/network/20-wireless.network.d \
+         /etc/systemd/timesyncd.conf.d; do
   bind "$d"
 done
+rm -f "$FAILED"
 state "ok: $part on $DATA ($(df -h --output=size $DATA | tail -n 1 | tr -d ' '))"
 exit 0

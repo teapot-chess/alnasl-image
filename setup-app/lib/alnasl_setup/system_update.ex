@@ -81,8 +81,9 @@ defmodule AlnaslSetup.SystemUpdate do
   @update_conf "/etc/alnasl/update.conf"
   @setup_state "/var/lib/alnasl-setup/state.json"
   @mode_file "/var/lib/alnasl-setup/mode"
-  # v7: what the box is (alnasl-mode); master/slave are v6's words for alnasl/arkab.
-  @role_aliases %{"master" => "alnasl", "slave" => "arkab"}
+  @updates_frozen "/var/lib/alnasl-setup/updates-frozen"
+  # v7: what the box is (alnasl-mode); master/slave are v6's words for alnasl/arkab; spare runs alnasl.
+  @role_aliases %{"master" => "alnasl", "slave" => "arkab", "spare" => "alnasl"}
   @role_app %{
     "alnasl" => {"Alnasl", 4040},
     "arkab" => {"Arkab", 4050},
@@ -129,6 +130,8 @@ defmodule AlnaslSetup.SystemUpdate do
   def tries, do: @tries
   @doc false
   def role_app, do: @role_app
+  @doc "Whether tournament freeze is active (pauses nightly auto-updates; manual updates still allowed)."
+  def updates_frozen?, do: Sys.exists?(@updates_frozen)
 
   # The patterns. Python's re.match with "$" also matched before a final newline; these use \z (the end,
   # nothing after), which no real value notices and which keeps a newline out of every one of them.
@@ -1842,24 +1845,32 @@ defmodule AlnaslSetup.SystemUpdate do
     0
   end
 
-  # Exit 3: restarting into a new slot (the caller stops). 4: busy or a trial is on (skip tonight's
+  # Exit 3: restarting into a new slot (the caller stops). 4: busy, frozen, or a trial is on (skip tonight's
   # package update too). 0: nothing to restart for (the caller goes on with the package update).
   defp cmd_nightly do
-    case catching(fn -> read_env() end) do
-      {:err, :os, _, m} ->
-        log("no A/B boot environment (#{m}); system updates skipped")
-        0
+    if updates_frozen?() do
+      log("tournament freeze active; nightly update skipped")
+      4
+    else
+      case catching(fn -> read_env() end) do
+        {:err, :os, _, m} ->
+          log("no A/B boot environment (#{m}); system updates skipped")
+          0
 
-      {:ok, env} ->
-        if not none?(env_get(env, "alnasl_try")) do
-          log("a new slot is on trial; nothing tonight")
-          4
-        else
-          case check() do
-            {nil, _, _, _} -> 0
-            {best, _, _, _} -> guarded("nightly", fn -> if install(best, nil, "window", "nightly"), do: 3, else: 4 end)
+        {:ok, env} ->
+          if not none?(env_get(env, "alnasl_try")) do
+            log("a new slot is on trial; nothing tonight")
+            4
+          else
+            case check() do
+              {nil, _, _, _} ->
+                0
+
+              {best, _, _, _} ->
+                guarded("nightly", fn -> if install(best, nil, "window", "nightly"), do: 3, else: 4 end)
+            end
           end
-        end
+      end
     end
   end
 
@@ -2293,6 +2304,7 @@ defmodule AlnaslSetup.SystemUpdate do
     s =
       Map.merge(s, %{
         "updates_on" => ok,
+        "updates_frozen" => updates_frozen?(),
         "off_reason" => why,
         "index_url" => index_url(),
         "default_index_url" => @default_index

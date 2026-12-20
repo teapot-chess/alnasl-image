@@ -40,12 +40,14 @@ const TX = {
     reset_keep: "The system and Alnasl itself stay. Diagnostics files saved to the SD card stay too.", reset_hold: "Hold to erase",
     role_title: "What is this box?", role_d: "One box, one job. You can change it later in Settings.",
     role_alnasl_d: "Runs the hall: the boards, the pairings and the hall screen.",
+    role_spare_d: "Standby Alnasl box: syncs from the primary replica and takes over if needed.",
     role_arkab_d: "Only reads DGT boards and passes them to an Alnasl box.",
     role_polis_d: "Prints the pairings and place cards of every round.",
     role_nunki_d: "Reads the pairings aloud and counts down to the round.",
     role_now: "This box is %s.", role_change: "Change what this box is", role_yes: "Change and restart",
     role_q: "Make this box %s?", role_switch_d: "%s stops and %s starts, after a restart. Nothing is erased: switching back loses nothing.",
     done_arkab_d: "The box restarts as Arkab. Its page opens on this screen: join it to an Alnasl box there.",
+    done_spare_d: "The box restarts as a standby Alnasl spare. Pair it with the hall on Alnasl's page.",
     done_polis_d: "The box restarts as Polis. Add the printer in Settings > Printers, then join a tournament on Polis's page.",
     done_nunki_d: "The box restarts as Nunki. Pick the speakers in Settings > Sound, then join a tournament on Nunki's page.",
     restart_now: "Restart",
@@ -62,6 +64,8 @@ const TX = {
     bad_printer_address: "That is not a printer address.", bad_printer_name: "Letters, digits, - and _ only, at most 32.",
     printer_not_added: "The printer could not be added. Check the address and that the printer is switched on.",
     printer_test_failed: "The test page could not be sent.",
+    printer_resume: "Resume", printer_resumed: "Printer resumed.", printer_clear: "Clear queue", printer_cleared: "Print queue cleared.",
+    printer_st_idle: "idle", printer_st_printing: "printing", printer_st_disabled: "disabled", printer_jobs: "%s queued",
     sound: "Sound", sound_tile: "Speakers and volume", sound_d: "Where the announcer speaks, and how loud.",
     out_hdmi: "HDMI (the screen's speakers)", out_hdmi2: "HDMI 2", out_jack: "3.5 mm jack", volume: "Volume", sound_test: "Test",
     sound_none: "No sound output found yet. Connect the screen or the speakers and open this page again.",
@@ -142,6 +146,17 @@ const TX = {
     touch_timeout: "Nothing was tapped for 30 seconds, so the calibration stopped.", touch_saving: "Working...",
     res_forced: "A small screen is switched on in alnasl-screen.txt on the SD card: it sets the picture (a screen on the pins has one size; a 3.5-inch HDMI screen takes MODE=).",
     upd_url: "Where updates come from", upd_url_d: "An https:// address of a release index. Keep the default unless the Alnasl team tells you otherwise.",
+    upd_freeze: "Tournament Freeze (Pause auto-updates)", upd_freeze_d: "Skips nightly automatic updates and reboots during an event. Manual install and upgrade remain allowed.",
+    upd_frozen_badge: "Auto-updates paused",
+    time_title: "Time and NTP", time_tz: "Timezone", time_ntp: "Local NTP server (optional)",
+    time_ntp_note: "Space-separated IP or hostname for offline halls. Leave empty for default NTP.",
+    time_synced: "synced", time_unsynced: "not synced", time_saved: "Time settings saved.",
+    bad_timezone: "Unknown or invalid timezone (example: Europe/Brussels or UTC).", bad_ntp: "Invalid NTP server address or hostname.",
+    hw_undervoltage: "Low power / undervoltage detected. Check the power supply and USB-C cable.",
+    hw_throttled: "CPU throttling detected (power or temperature).",
+    hw_data_failed: "Data partition failed to mount. Settings and hall data are NOT being saved persistently.",
+    info_litestream: "Replica backup", info_ls_running: "running", info_ls_configured: "configured", info_ls_off: "not configured", info_ls_missing: "not installed",
+    info_data: "Data partition", info_data_ok: "mounted", info_data_fail: "NOT MOUNTED", info_power: "Power", info_power_ok: "OK", info_power_warn: "warning",
     cmp_menu: "Menu", cmp_qr_setup: "Scan to set up this box", cmp_qr_in: "Scan to reach this box", cmp_qr_url: "Scan for %s",
     cmp_qr_none: "No network yet", cmp_qr_none_d: "Plug in Ethernet, or wait: the setup hotspot comes back when no network works.",
     cmp_qr_in_t: "Setup hotspot in %s", cmp_qr_in_d: "The box waits a few minutes first, in case the network comes back.", cmp_qr_now: "Start it now",
@@ -230,12 +245,14 @@ const TX = {
     reset_keep: "Het systeem en Alnasl zelf blijven. Diagnosebestanden op de SD-kaart blijven ook.", reset_hold: "Ingedrukt houden om te wissen",
     role_title: "Wat is deze box?", role_d: "Een box, een taak. Je kunt het later wijzigen in Instellingen.",
     role_alnasl_d: "Beheert de zaal: de borden, de paringen en het zaalscherm.",
+    role_spare_d: "Reserve Alnasl-box: volgt de replica van de hoofdbox en neemt over indien nodig.",
     role_arkab_d: "Leest alleen DGT-borden en geeft ze door aan een Alnasl-box.",
     role_polis_d: "Drukt de paringen en tafelkaartjes van elke ronde af.",
     role_nunki_d: "Leest de paringen voor en telt af naar de ronde.",
     role_now: "Deze box is %s.", role_change: "Wijzigen wat deze box is", role_yes: "Wijzigen en herstarten",
     role_q: "Deze box %s maken?", role_switch_d: "%s stopt en %s start, na een herstart. Er wordt niets gewist: terugschakelen verliest niets.",
     done_arkab_d: "De box herstart als Arkab. De pagina opent op dit scherm: koppel hem daar aan een Alnasl-box.",
+    done_spare_d: "De box herstart als reserve Alnasl-box. Koppel hem met de zaal op de pagina van Alnasl.",
     done_polis_d: "De box herstart als Polis. Voeg de printer toe in Instellingen > Printers en koppel daarna een toernooi op de pagina van Polis.",
     done_nunki_d: "De box herstart als Nunki. Kies de luidsprekers in Instellingen > Geluid en koppel daarna een toernooi op de pagina van Nunki.",
     restart_now: "Herstarten",
@@ -252,6 +269,8 @@ const TX = {
     bad_printer_address: "Dat is geen printeradres.", bad_printer_name: "Alleen letters, cijfers, - en _, hoogstens 32.",
     printer_not_added: "De printer kon niet worden toegevoegd. Controleer het adres en of de printer aan staat.",
     printer_test_failed: "De testpagina kon niet worden verstuurd.",
+    printer_resume: "Hervatten", printer_resumed: "Printer hervat.", printer_clear: "Wachtrij wissen", printer_cleared: "Printwachtrij gewist.",
+    printer_st_idle: "klaar", printer_st_printing: "bezig", printer_st_disabled: "gepauzeerd", printer_jobs: "%s in wachtrij",
     sound: "Geluid", sound_tile: "Luidsprekers en volume", sound_d: "Waar de omroeper spreekt, en hoe luid.",
     out_hdmi: "HDMI (de luidsprekers van het scherm)", out_hdmi2: "HDMI 2", out_jack: "3,5 mm-aansluiting", volume: "Volume", sound_test: "Testen",
     sound_none: "Nog geen geluidsuitgang gevonden. Sluit het scherm of de luidsprekers aan en open deze pagina opnieuw.",
@@ -332,6 +351,17 @@ const TX = {
     touch_timeout: "Er werd 30 seconden niets aangetikt, dus de kalibratie is gestopt.", touch_saving: "Bezig...",
     res_forced: "Er staat een klein scherm aan in alnasl-screen.txt op de SD-kaart: dat bepaalt het beeld (een scherm op de pinnen heeft één formaat; een 3,5-inch HDMI-scherm neemt MODE=).",
     upd_url: "Waar updates vandaan komen", upd_url_d: "Een https://-adres van een release-index. Laat de standaard staan tenzij het Alnasl-team iets anders zegt.",
+    upd_freeze: "Toernooipauze (Automatische updates pauzeren)", upd_freeze_d: "Slaat nachtelijke automatische updates en herstarts over tijdens een toernooi. Handmatig bijwerken blijft mogelijk.",
+    upd_frozen_badge: "Auto-updates gepauzeerd",
+    time_title: "Tijd en NTP", time_tz: "Tijdzone", time_ntp: "Lokale NTP-server (niet verplicht)",
+    time_ntp_note: "IP-adres of hostnaam (gescheiden door spaties) voor offline zalen. Laat leeg voor standaard NTP.",
+    time_synced: "gesynchroniseerd", time_unsynced: "niet gesynchroniseerd", time_saved: "Tijdinstellingen opgeslagen.",
+    bad_timezone: "Onbekende of ongeldige tijdzone (bijvoorbeeld: Europe/Brussels of UTC).", bad_ntp: "Ongeldig NTP-serveradres of ongeldige hostnaam.",
+    hw_undervoltage: "Te lage spanning gedetecteerd. Controleer de voeding en de USB-C-kabel.",
+    hw_throttled: "CPU-beperking gedetecteerd (voeding of temperatuur).",
+    hw_data_failed: "Datapartitie kon niet worden aangekoppeld. Instellingen en zaalgegevens worden NIET blijvend opgeslagen.",
+    info_litestream: "Replica-back-up", info_ls_running: "actief", info_ls_configured: "ingesteld", info_ls_off: "niet ingesteld", info_ls_missing: "niet geinstalleerd",
+    info_data: "Datapartitie", info_data_ok: "aangekoppeld", info_data_fail: "NIET AANGEKOPPELD", info_power: "Voeding", info_power_ok: "OK", info_power_warn: "waarschuwing",
     cmp_menu: "Menu", cmp_qr_setup: "Scan om deze kast in te stellen", cmp_qr_in: "Scan om deze kast te bereiken", cmp_qr_url: "Scan voor %s",
     cmp_qr_none: "Nog geen netwerk", cmp_qr_none_d: "Steek een netwerkkabel in, of wacht: de installatiehotspot komt terug als geen netwerk werkt.",
     cmp_qr_in_t: "Installatiehotspot over %s", cmp_qr_in_d: "De kast wacht eerst een paar minuten, voor het geval het netwerk terugkomt.", cmp_qr_now: "Nu starten",
@@ -833,12 +863,16 @@ function tile(title, desc, fn) {
 }
 // v7: the box is one of four things (docs/v7-plan.md). The first tile opens that thing's own page.
 const ROLES = ["alnasl", "arkab", "polis", "nunki"];
-const ROLE_NAME = { alnasl: "Alnasl", arkab: "Arkab", polis: "Polis", nunki: "Nunki" };
-const ROLE_PORT = { alnasl: 4040, arkab: 4050, polis: 4061, nunki: 4062 };
-const ALIAS = { master: "alnasl", slave: "arkab" };
+const MODE_CHOICES = ["alnasl", "spare", "arkab", "polis", "nunki"];
+const ROLE_NAME = { alnasl: "Alnasl", spare: "Alnasl (Spare)", arkab: "Arkab", polis: "Polis", nunki: "Nunki" };
+const ROLE_PORT = { alnasl: 4040, spare: 4040, arkab: 4050, polis: 4061, nunki: 4062 };
+const ALIAS = { master: "alnasl", slave: "arkab", spare: "alnasl" };
 const canonRole = (w) => { const r = ALIAS[w] || w; return ROLES.includes(r) ? r : null; };
+const canonMode = (w) => (w === "spare" ? "spare" : canonRole(w));
 function roleNow() { return (S.mode && (canonRole(S.mode.running_role) || canonRole(S.mode.running))) || "alnasl"; }
 function roleChosen() { return (S.mode && (canonRole(S.mode.role) || canonRole(S.mode.mode))) || roleNow(); }
+function modeNow() { return S.mode && S.mode.running_spare ? "spare" : roleNow(); }
+function modeChosen() { return S.mode && S.mode.spare ? "spare" : roleChosen(); }
 async function openAlnasl() {
   const r = roleNow();
   if (S.role_up) { await leaveToAlnasl(); location.href = "http://localhost:" + ROLE_PORT[r] + "/"; return; }
@@ -850,11 +884,13 @@ const errText = (e) => (TX.en[e.message] ? t(e.message) : e.message);
 // Compact screens (3.5 inch): the status line comes first. Hidden by CSS on big screens.
 // Big screens (HDMI): live box telemetry strip, hidden by CSS on compact screens.
 function statusStrips(r) {
+  const m = modeNow();
   const addr = h("span", { class: "dim" }, "...");
   const hHost = h("span", { class: "box-val" }, "...");
   const hIp = h("span", { class: "box-val" }, "...");
   const hVer = h("span", { class: "box-val" }, "...");
   const hSys = h("span", { class: "box-val" }, "...");
+  const alertsBox = h("div", { id: "hw-alerts" });
   api("/api/sysinfo").then((i) => {
     const a = [].concat((i.net && i.net.eth0) || [], (i.net && i.net.wlan0) || []);
     addr.textContent = a.join("  ") || t("st_noaddr");
@@ -868,6 +904,11 @@ function statusStrips(r) {
     if (i.temp_c != null) parts.push(i.temp_c + " C");
     if (i.mem_avail != null && i.mem_total != null) parts.push(fmtBytes(i.mem_avail) + " / " + fmtBytes(i.mem_total));
     hSys.textContent = parts.join("  |  ") || "-";
+    const warns = [];
+    if (i.data_mounted === false) warns.push(msg("bad", t("hw_data_failed") + (i.data_error ? " (" + i.data_error + ")" : "")));
+    if (i.undervoltage) warns.push(msg("bad", t("hw_undervoltage")));
+    if (i.throttled) warns.push(msg("warn", t("hw_throttled") + (i.throttled_hex ? " (" + i.throttled_hex + ")" : "")));
+    alertsBox.replaceChildren(...warns);
   }).catch(() => {
     addr.textContent = "-";
     hHost.textContent = "-";
@@ -876,18 +917,18 @@ function statusStrips(r) {
     hSys.textContent = "-";
   });
   const compact = h("div", { class: "card statusbar", id: "status-strip" },
-    h("span", { class: "pill " + (S.role_up ? "ok" : "bad") }, ROLE_NAME[r] + " " + (S.role_up ? t("st_up") : t("st_down"))), addr);
+    h("span", { class: "pill " + (S.role_up ? "ok" : "bad") }, ROLE_NAME[m] + " " + (S.role_up ? t("st_up") : t("st_down"))), addr);
   const stat = (label, valEl) => h("div", { class: "box-stat" }, h("span", { class: "box-k" }, label), valEl);
   const hero = h("div", { class: "card box-hero", id: "box-hero" },
     h("div", { class: "box-hero-head" },
-      h("span", { class: "box-hero-role" }, ROLE_NAME[r]),
+      h("span", { class: "box-hero-role" }, ROLE_NAME[m]),
       h("span", { class: "pill " + (S.role_up ? "ok" : "bad") }, S.role_up ? t("st_up") : t("st_down"))),
     h("div", { class: "box-hero-stats" },
       stat(t("hostname"), hHost),
       stat(t("ethernet") + " / " + t("wifi"), hIp),
       stat(t("image"), hVer),
       stat(t("temp") + " / " + t("memory"), hSys)));
-  return [compact, hero];
+  return [alertsBox, compact, hero];
 }
 // The box's access PIN on the menu's first screen (alnasl-pin): this is the box's own screen, so it shows it.
 function pinTile() {
@@ -950,12 +991,23 @@ function powerDialog(then) {
 async function infoPage() {
   shell(t("info"), busy("..."), { home: true });
   const i = await api("/api/sysinfo");
+  const ls = i.litestream || {};
+  const lsText = !ls.installed ? t("info_ls_missing")
+    : !ls.configured ? t("info_ls_off")
+    : (ls.running ? t("info_ls_running") : t("info_ls_configured")) + (ls.scheme ? " (" + ls.scheme + ")" : "");
+  const dataVal = i.data_mounted === false
+    ? [h("span", { class: "pill bad" }, t("info_data_fail")), i.data_error ? " " + i.data_error : ""]
+    : i.data_mounted === true ? h("span", { class: "pill ok" }, t("info_data_ok")) : "-";
+  const pwrVal = i.undervoltage || i.throttled
+    ? [h("span", { class: "pill bad" }, t("info_power_warn")), " " + [i.undervoltage ? "undervoltage" : "", i.throttled ? "throttled" : ""].filter(Boolean).join(", ") + (i.throttled_hex ? " (" + i.throttled_hex + ")" : "")]
+    : h("span", { class: "pill ok" }, t("info_power_ok"));
   const rows = [
     [t("hostname"), i.hostname], [t("model"), i.model], [t("serial"), i.serial], [t("os"), i.os], [t("kernel"), i.kernel],
     [t("image"), i.image_release && i.image_release.version ? "v" + i.image_release.version + (i.image_release.slot ? "  (" + t("upd_slot") + " " + i.image_release.slot + ")" : "") : i.image],
     [t("alnasl_v"), i.alnasl], [t("uptime"), fmtUp(i.uptime)],
     [t("memory"), fmtBytes(i.mem_avail) + " " + t("free") + " / " + fmtBytes(i.mem_total)],
     [t("disk"), fmtBytes(i.disk_free) + " / " + fmtBytes(i.disk_total)], [t("temp"), i.temp_c == null ? "-" : i.temp_c + " °C"],
+    [t("info_power"), pwrVal], [t("info_data"), dataVal], [t("info_litestream"), lsText],
     [t("ethernet"), (i.net.eth0 || []).join(", ") || "-"], [t("wifi"), (i.net.wlan0 || []).join(", ") || "-"], [t("disp_path"), i.display],
   ];
   shell(t("info"), h("div", { class: "card" }, h("dl", { class: "kv" }, rows.map(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]))), { home: true });
@@ -1077,6 +1129,17 @@ function updPage() {
             t("upd_r_" + s.last_result.outcome)), " " + s.last_result.when, h("div", { class: "dim small" }, s.last_result.note)]
         : t("upd_none_yet"))),
       s.ab && s.updates_on ? h("p", { class: "note" }, tf("upd_rule", s.train)) : null));
+    const freezeCb = h("input", { type: "checkbox", id: "upd-freeze", checked: !!s.updates_frozen, onchange: async () => {
+      freezeCb.disabled = true;
+      try { await api("/api/system/freeze", { frozen: freezeCb.checked }); draw(); }
+      catch (e) { out.replaceChildren(msg("bad", errText(e))); freezeCb.disabled = false; }
+    } });
+    cards.push(h("div", { class: "card", id: "upd-freeze-card" },
+      h("label", { class: "sw" },
+        h("div", { class: "grow" },
+          h("div", {}, t("upd_freeze"), " ", s.updates_frozen ? h("span", { class: "pill warn" }, t("upd_frozen_badge")) : null),
+          h("div", { class: "dim small" }, t("upd_freeze_d"))),
+        freezeCb)));
     if (!s.ab) { cards.push(msg("warn", t("upd_not_ab"))); holder.replaceChildren(...cards); return; }
     if (!s.updates_on) cards.push(msg("warn", t("upd_off") + (s.off_reason ? " (" + s.off_reason + ")" : "")));
     const out = h("div", { id: "upd-out" });
@@ -1158,7 +1221,7 @@ function settings(sub) {
         S.touch === "xpt2046" ? tile(t("touch"), t("touch_tile"), () => go("/settings/touch")) : null),
       roleTiles.length ? h("h2", { class: "menu-sec-h", id: "settings-role-h" }, tf("s_sec_role", ROLE_NAME[r])) : null,
       roleTiles.length ? h("div", { class: "grid", id: "settings-role" }, ...roleTiles) : null,
-      h("p", { class: "dim", id: "role-now", style: "margin-top:22px" }, tf("role_now", ROLE_NAME[r])),
+      h("p", { class: "dim", id: "role-now", style: "margin-top:22px" }, tf("role_now", ROLE_NAME[modeNow()])),
       h("div", { class: "row" }, h("button", { class: "btn sm", onclick: rerun }, t("rerun")),
         h("button", { class: "btn sm", id: "mode-open", onclick: modeDialog }, t("role_change")),
         h("button", { class: "btn sm danger", id: "reset-open", onclick: resetDialog }, t("reset")))], { home: true });
@@ -1201,11 +1264,11 @@ function roleItem(id, sel, onpick) {
     h("span", { class: "grow", style: "white-space:normal" }, h("strong", {}, ROLE_NAME[id]), h("br"), h("span", { class: "dim" }, t("role_" + id + "_d"))));
 }
 function modeDialog(then) {
-  const now = roleNow();
+  const now = modeNow();
   let to = null;
   const out = h("div", {});
   const ask = h("div", {});
-  const list = h("div", { class: "list" }, ROLES.map((id) => {
+  const list = h("div", { class: "list" }, MODE_CHOICES.map((id) => {
     const it = roleItem(id, id === now, () => {
       [...list.children].forEach((c) => c.classList.remove("sel")); it.classList.add("sel");
       to = id === now ? null : id;
@@ -1255,7 +1318,7 @@ function kbdPage(wiz, nav) {
 function svcPage(wiz) {
   const sv = S.services;
   // The role's own app is not switched here, except Alnasl (as in v6); the screen is every role's.
-  const defs = (wiz ? WMODE : roleNow()) === "alnasl" ? [["alnasl", "s_alnasl", "s_alnasl_d"], ["kiosk", "s_kiosk", "s_kiosk_d"]] : [["kiosk", "s_kiosk", "s_kiosk_d"]];
+  const defs = (wiz ? canonRole(WMODE) : roleNow()) === "alnasl" ? [["alnasl", "s_alnasl", "s_alnasl_d"], ["kiosk", "s_kiosk", "s_kiosk_d"]] : [["kiosk", "s_kiosk", "s_kiosk_d"]];
   const boxes = {};
   const warn = h("div", {});
   const status = h("div", {});
@@ -1298,13 +1361,28 @@ async function printersPage() {
     };
     put(list,
       r.cups ? null : msg("warn", t("printer_cups_off")),
-      r.printers.length ? h("div", { class: "list" }, r.printers.map((p) => h("div", { class: "item wrap", id: "printer-" + p.name },
-        h("span", { class: "grow" }, h("strong", {}, p.name), " ", p.default ? h("span", { class: "pill" }, t("printer_default")) : null,
-          h("br"), h("span", { class: "dim small" }, p.uri)),
-        h("span", { class: "row" },
-          h("button", { class: "btn sm", onclick: act("/api/printers/test", p.name, t("printer_test_sent")) }, t("printer_test")),
-          p.default ? null : h("button", { class: "btn sm", onclick: act("/api/printers/default", p.name) }, t("printer_make_default")),
-          h("button", { class: "btn sm danger", onclick: act("/api/printers/remove", p.name) }, t("printer_remove"))))))
+      r.printers.length ? h("div", { class: "list" }, r.printers.map((p) => {
+        const stCls = p.state === "disabled" ? "bad" : "ok";
+        const stLbl = TX.en["printer_st_" + p.state] ? t("printer_st_" + p.state) : p.state;
+        const reasons = Array.isArray(p.reasons) ? p.reasons : [];
+        const jobs = Number(p.jobs || 0);
+        return h("div", { class: "item wrap", id: "printer-" + p.name },
+          h("span", { class: "grow" },
+            h("strong", {}, p.name), " ",
+            h("span", { class: "pill " + stCls }, stLbl), " ",
+            p.default ? h("span", { class: "pill" }, t("printer_default")) : null, " ",
+            jobs > 0 ? h("span", { class: "pill warn" }, tf("printer_jobs", jobs)) : null,
+            reasons.length ? [" ", ...reasons.map((rs) => h("span", { class: "pill bad" }, rs))] : null,
+            h("br"), h("span", { class: "dim small" }, p.uri)),
+          h("span", { class: "row" },
+            h("button", { class: "btn sm", onclick: act("/api/printers/test", p.name, t("printer_test_sent")) }, t("printer_test")),
+            p.state === "disabled" || reasons.length
+              ? h("button", { class: "btn sm primary", onclick: act("/api/printers/resume", p.name, t("printer_resumed")) }, t("printer_resume"))
+              : h("button", { class: "btn sm", onclick: act("/api/printers/resume", p.name, t("printer_resumed")) }, t("printer_resume")),
+            h("button", { class: "btn sm", onclick: act("/api/printers/clear", p.name, t("printer_cleared")) }, t("printer_clear")),
+            p.default ? null : h("button", { class: "btn sm", onclick: act("/api/printers/default", p.name) }, t("printer_make_default")),
+            h("button", { class: "btn sm danger", onclick: act("/api/printers/remove", p.name) }, t("printer_remove"))));
+      }))
         : h("p", { class: "dim" }, t("printers_none")));
   }
   const addr = field(t("printer_addr"), { value: "", id: "printer-addr" });
@@ -1943,14 +2021,35 @@ function ifaceLine(name, d, wifi) {  // a radio has no cable to be missing
   return [name, parts];
 }
 async function tabStatus(redraw) {
-  const n = await api("/api/net");
+  const [n, tm] = await Promise.all([api("/api/net"), api("/api/time").catch(() => null)]);
   const rows = [ifaceLine(t("ethernet"), n.eth0), ifaceLine(t("wifi"), n.wlan0, true), [t("gateway"), n.eth0.gateway || n.wlan0.gateway || "-"],
     [t("dns"), n.dns.join(", ") || "-"]];
   const hn = field(t("hostname"), { value: n.hostname });
   const hst = h("div", {});
+  let timeCard = null;
+  if (tm) {
+    const tzF = field(t("time_tz"), { value: tm.timezone || "UTC", id: "time-tz" });
+    const ntpF = field(t("time_ntp"), { value: tm.ntp || "", id: "time-ntp" });
+    const tst = h("div", {});
+    const syncPill = tm.ntp_synced === true
+      ? h("span", { class: "pill ok" }, t("time_synced"))
+      : tm.ntp_synced === false ? h("span", { class: "pill warn" }, t("time_unsynced")) : null;
+    timeCard = h("div", { class: "card", id: "time-card" },
+      h("h2", {}, t("time_title"), " ", syncPill),
+      tzF.el, ntpF.el, h("p", { class: "note" }, t("time_ntp_note")),
+      h("button", { class: "btn sm primary", id: "time-save", onclick: async () => {
+        try {
+          const r = await api("/api/time", { timezone: tzF.input.value.trim(), ntp: ntpF.input.value.trim() });
+          tzF.input.value = r.timezone || tzF.input.value;
+          ntpF.input.value = r.ntp || "";
+          tst.replaceChildren(msg("ok", t("time_saved")));
+        } catch (e) { tst.replaceChildren(msg("bad", errText(e))); }
+      } }, t("save")), tst);
+  }
   return h("div", {}, h("div", { class: "card" }, h("dl", { class: "kv" }, rows.map(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]))),
     h("div", { class: "card" }, hn.el, h("p", { class: "note" }, t("hostname_note")),
       h("button", { class: "btn sm primary", onclick: async () => { try { await api("/api/hostname", { hostname: hn.input.value }); hst.replaceChildren(msg("ok", t("kbd_saved_w"))); } catch (e) { hst.replaceChildren(msg("bad", e.message)); } } }, t("save")), hst),
+    timeCard,
     n.eth0.link && n.eth0.addresses.length && WIZ ? msg("ok", t("eth_fine")) : null);
 }
 async function tabWifi(redraw) {
@@ -2048,11 +2147,11 @@ function confirmNet(iface, secs, redraw) {
 /* ------------------------------------------------------------ wizard ---- */
 const STEPS = ["welcome", "mode", "keyboard", "network", "services", "finish"];
 let WMODE = null;  // the choice of the role step ("mode", as in v6); only sent (and applied) at the end of the wizard
-// The step after `step`; only an Alnasl box has the Services step (Alnasl on or off, the screen on or off).
-function stepAfter(step) { let n = step + 1; if (WMODE !== "alnasl" && STEPS[n] === "services") n++; return n; }
-function stepBefore(step) { let n = step - 1; if (WMODE !== "alnasl" && STEPS[n] === "services") n--; return n; }
+// The step after `step`; only an Alnasl (or spare) box has the Services step (Alnasl on or off, the screen on or off).
+function stepAfter(step) { let n = step + 1; if (canonRole(WMODE) !== "alnasl" && STEPS[n] === "services") n++; return n; }
+function stepBefore(step) { let n = step - 1; if (canonRole(WMODE) !== "alnasl" && STEPS[n] === "services") n--; return n; }
 function wizard(step) {
-  if (WMODE === null) WMODE = canonRole(sessionStorage.getItem("wizmode")) || roleChosen();
+  if (WMODE === null) WMODE = canonMode(sessionStorage.getItem("wizmode")) || modeChosen();
   sessionStorage.setItem("wizstep", String(step));
   if (location.pathname === "/setup") qset({ step: String(step) });
   const name = STEPS[step];
@@ -2072,7 +2171,7 @@ function wizard(step) {
       });
       return it;
     };
-    const list = h("div", { class: "list" }, ROLES.map(choice));
+    const list = h("div", { class: "list" }, MODE_CHOICES.map(choice));
     body = [h("h1", {}, t("role_title")), h("p", { class: "dim" }, t("role_d")), list, nav(() => wizard(stepAfter(step)), t("next"))];
   } else if (name === "keyboard") {
     body = [h("h1", {}, t("keyboard")), kbdPage(true), nav(() => wizard(stepAfter(step)), t("next"))];
@@ -2082,7 +2181,7 @@ function wizard(step) {
     const sb = svcPage(true);
     body = [h("h1", {}, t("services")), sb, nav(() => wizard(stepAfter(step)), t("next"), sb.save)];
   } else {
-    const change = WMODE !== roleNow();
+    const change = WMODE !== modeNow();
     body = [h("div", { class: "center", style: "padding:50px 0" }, h("h1", {}, t("done_title")),
       h("p", { class: "dim" }, change && WMODE !== "alnasl" ? t("done_" + WMODE + "_d") : tf("done_d", ROLE_NAME[WMODE])),
       h("button", { class: "btn primary", id: "wiz-finish", onclick: async () => {

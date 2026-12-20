@@ -325,6 +325,37 @@ nwroot; echo 5 > "$N/root/proc/uptime"; mkdir -p "$(HR)"; echo 3 > "$(HR)/lost-s
 check "$(cat "$(HR)/lost-since")" 3 "netwatch: the first moment the network was gone is kept"
 nwroot; : > "$N/f/failed-alnasl-setup.socket"; eth 1 192.168.1.20; nw 1
 grep -q -x 'start --no-block alnasl-setup.socket' "$N/f/systemctl.log" && ok "netwatch: a failed setup socket is mended" || bad "netwatch: failed setup socket not mended"
+nwroot; eth 1 192.168.1.20; mkdir -p "$N/root/run" "$N/root/sys/class/hwmon/hwmon0"
+echo "failed: /dev/mmcblk0p4" > "$N/root/run/alnasl-data-failed"
+echo "rpi_volt" > "$N/root/sys/class/hwmon/hwmon0/name"
+echo "1" > "$N/root/sys/class/hwmon/hwmon0/in0_lcrit_alarm"
+nw 1
+grep -q '^alerts=data_failed,undervoltage$' "$N/root/run/alnasl-screen/box" && ok "netwatch: publishes live hardware/data alerts when active" || bad "netwatch: alerts line missing ($(cat "$N/root/run/alnasl-screen/box"))"
+
+# --- tournament freeze (alnasl-os-update) and boot-partition time/hostname setup (alnasl-time-setup) ----------------
+OU="$HERE/../overlay/usr/local/sbin/alnasl-os-update"
+bash -n "$OU" && ok "alnasl-os-update: bash -n" || bad "alnasl-os-update: bash -n"
+mkdir -p "$T/ou"
+: > "$T/ou/frozen"
+ALNASL_OS_UPDATE_DIR="$T/ou" ALNASL_UPDATES_FROZEN="$T/ou/frozen" bash "$OU" > "$T/ou.out" 2>&1; rc=$?
+check "$rc" 0 "alnasl-os-update: exits 0 when tournament freeze is active"
+grep -q 'tournament freeze active' "$T/ou/last-result" && ok "alnasl-os-update: records skipped tournament freeze" || bad "alnasl-os-update: missing freeze note ($(cat "$T/ou/last-result" 2>/dev/null))"
+
+TSU="$HERE/../overlay/usr/local/sbin/alnasl-time-setup"
+bash -n "$TSU" && ok "alnasl-time-setup: bash -n" || bad "alnasl-time-setup: bash -n"
+mkdir -p "$T/tsu/zoneinfo/Europe"
+: > "$T/tsu/zoneinfo/Europe/Brussels"
+printf 'TIMEZONE=Europe/Brussels\r\nNTP=192.168.1.1, 10.0.0.5\r\n' > "$T/tsu/alnasl-ntp.txt"
+printf '# hall box\r\nAlnasl-Hall-2\r\n' > "$T/tsu/alnasl-hostname.txt"
+ALNASL_NTP_TXT="$T/tsu/alnasl-ntp.txt" ALNASL_HOSTNAME_TXT="$T/tsu/alnasl-hostname.txt" \
+  ALNASL_TIMESYNC_CONF="$T/tsu/alnasl.conf" ALNASL_TZ_STATE="$T/tsu/timezone" \
+  ALNASL_HOSTNAME_FILE="$T/tsu/hostname" ALNASL_ZONEINFO_DIR="$T/tsu/zoneinfo" \
+  ALNASL_LOCALTIME="$T/tsu/localtime" bash "$TSU" > "$T/tsu.out" 2>&1; rc=$?
+check "$rc" 0 "alnasl-time-setup: exits 0"
+[ ! -e "$T/tsu/alnasl-ntp.txt" ] && [ ! -e "$T/tsu/alnasl-hostname.txt" ] && ok "alnasl-time-setup: removes boot files after applying" || bad "alnasl-time-setup: boot files left behind"
+grep -q '^NTP=192.168.1.1 10.0.0.5$' "$T/tsu/alnasl.conf" && ok "alnasl-time-setup: writes timesyncd NTP drop-in" || bad "alnasl-time-setup: bad timesyncd conf"
+check "$(cat "$T/tsu/timezone")" "Europe/Brussels" "alnasl-time-setup: persists timezone"
+check "$(cat "$T/tsu/hostname")" "alnasl-hall-2" "alnasl-time-setup: applies lowercase hostname"
 
 # --- alnasl-tailscale ssh-pref (v7.7.4): the saved SSH preference follows the running image ------------------------
 TSS="$HERE/../overlay/usr/local/sbin/alnasl-tailscale"

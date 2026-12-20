@@ -12,6 +12,10 @@ defmodule AlnaslSetup.Server.Box do
   @state_dir "/var/lib/alnasl-setup"
   @done @state_dir <> "/done"
   @state_json @state_dir <> "/state.json"
+  @updates_frozen @state_dir <> "/updates-frozen"
+  @replica_env @state_dir <> "/replica.env"
+  @data_failed "/run/alnasl-data-failed"
+  @data_state "/run/alnasl-data/state"
   @kbd_conf "/etc/alnasl/keyboard.conf"
   @kiosk_conf "/etc/alnasl/kiosk.conf"
   @kiosk_state "/run/alnasl-kiosk/state"
@@ -348,6 +352,114 @@ defmodule AlnaslSetup.Server.Box do
     end
   end
 
+  defp parse_hex_int(s) do
+    clean =
+      s
+      |> String.trim()
+      |> String.replace_prefix("0x", "")
+      |> String.replace_prefix("0X", "")
+
+    case Integer.parse(clean, 16) do
+      {n, ""} -> {:ok, n}
+      _ -> :error
+    end
+  end
+
+  @doc "Live power/throttling status from hwmon (rpi_volt) and firmware get_throttled."
+  def power_status do
+    root = String.replace(Sys.path("/"), "\\", "/")
+    pre = String.trim_trailing(root, "/")
+
+    volt_alarm =
+      Sys.path("/sys/class/hwmon/hwmon*")
+      |> String.replace("\\", "/")
+      |> Path.wildcard()
+      |> Enum.any?(fn dir ->
+        rel = String.replace_prefix(dir, pre, "")
+        String.trim(Sys.read(rel <> "/name")) == "rpi_volt" and String.trim(Sys.read(rel <> "/in0_lcrit_alarm")) == "1"
+      end)
+
+    {uv_bit, thr_bit, hex} =
+      case parse_hex_int(Sys.read("/sys/devices/platform/soc/soc:firmware/get_throttled")) do
+        {:ok, v} ->
+          {Bitwise.band(v, 0x10001) != 0, Bitwise.band(v, 0x40006) != 0,
+           "0x" <> String.downcase(Integer.to_string(v, 16))}
+
+        :error ->
+          {false, false, nil}
+      end
+
+    %{
+      "undervoltage" => volt_alarm or uv_bit,
+      "throttled" => thr_bit,
+      "throttled_hex" => hex
+    }
+  end
+
+  @doc "Live /data mount health: false if mount failed or absent in /proc/mounts, true when mounted, nil if unknown."
+  def data_status do
+    cond do
+      Sys.exists?(@data_failed) ->
+        err = String.trim(Sys.read(@data_failed))
+        {false, if(err == "", do: "data partition mount failed", else: err)}
+
+      Sys.exists?("/proc/mounts") ->
+        mounted =
+          Sys.read("/proc/mounts")
+          |> String.split(~r/\r?\n/)
+          |> Enum.any?(fn line ->
+            case String.split(line) do
+              [_, "/data" | _] -> true
+              _ -> false
+            end
+          end)
+
+        if mounted do
+          {true, nil}
+        else
+          st = String.trim(Sys.read(@data_state))
+          if String.starts_with?(st, "ok:"), do: {true, nil}, else: {false, if(st == "", do: nil, else: st)}
+        end
+
+      Sys.exists?(@data_state) ->
+        st = String.trim(Sys.read(@data_state))
+        if String.starts_with?(st, "ok:"), do: {true, nil}, else: {false, st}
+
+      true ->
+        {nil, nil}
+    end
+  end
+
+  @doc "Live Litestream replica status (never exposes keys or credentials)."
+  def litestream_status do
+    installed = Sys.exists?("/usr/local/bin/litestream")
+    configured = Sys.exists?(@replica_env)
+
+    scheme =
+      if configured do
+        case Regex.run(~r/^ALNASL_TAKEOVER_REPLICA=([a-z0-9+.-]+):\/\//m, Sys.read(@replica_env)) do
+          [_, s] -> s
+          _ -> nil
+        end
+      else
+        nil
+      end
+
+    running =
+      case Sys.run(["pgrep", "-x", "litestream"], timeout: 5) do
+        {0, out} -> String.trim(out) != ""
+        _ -> false
+      end
+
+    %{
+      "installed" => installed,
+      "configured" => configured,
+      "scheme" => scheme,
+      "running" => running,
+      "spare" => running_spare?()
+    }
+  end
+
   def sysinfo do
     up = Sys.read("/proc/uptime", "0 0") |> String.split() |> List.first("0") |> Py.float() || 0.0
     mem = for [_, k, v] <- Regex.scan(~r/(\w+):\s+(\d+) kB/, Sys.read("/proc/meminfo")), into: %{}, do: {k, v}
@@ -360,6 +472,9 @@ defmodule AlnaslSetup.Server.Box do
         "" -> if cur == "", do: "?", else: Path.basename(cur)
         v -> v
       end
+
+    power = power_status()
+    {data_mounted, data_error} = data_status()
 
     %{
       "hostname" => hostname(),
@@ -381,6 +496,12 @@ defmodule AlnaslSetup.Server.Box do
       "disk_free" => disk_free,
       "temp_c" => if(Regex.match?(~r/^\d+$/, temp), do: Py.round(String.to_integer(temp) / 1000, 1), else: nil),
       "display" => if((d = String.trim(Sys.read(@kiosk_state))) == "", do: "unknown", else: d),
+      "undervoltage" => power["undervoltage"],
+      "throttled" => power["throttled"],
+      "throttled_hex" => power["throttled_hex"],
+      "data_mounted" => data_mounted,
+      "data_error" => data_error,
+      "litestream" => litestream_status(),
       "net" =>
         for(
           i <- ~w(eth0 wlan0),
@@ -802,6 +923,20 @@ defmodule AlnaslSetup.Server.Box do
 
     set_state(update_url: url)
     system_status()
+  end
+
+  def updates_frozen?, do: Sys.exists?(@updates_frozen)
+
+  def set_updates_frozen(frozen?) do
+    if Py.truthy?(frozen?) do
+      Sys.write_atomic(@updates_frozen, "1\n", 0o644)
+      Py.log("tournament freeze enabled (auto-updates paused)")
+    else
+      File.rm(Sys.path(@updates_frozen))
+      Py.log("tournament freeze disabled (auto-updates resumed)")
+    end
+
+    Map.put(system_status(), "updates_frozen", updates_frozen?())
   end
 
   # ------------------------------------------------------------------------------------- power --

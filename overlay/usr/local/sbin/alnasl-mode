@@ -114,6 +114,8 @@ else
 fi
 # The replica's settings from the boot partition (alnasl-replica; a box with none of it has nothing to do).
 [ -x /usr/local/sbin/alnasl-replica ] && { /usr/local/sbin/alnasl-replica || say "alnasl-replica failed"; }
+# Timezone, local NTP server, and hostname from the boot partition (alnasl-ntp.txt, alnasl-hostname.txt).
+[ -x /usr/local/sbin/alnasl-time-setup ] && { /usr/local/sbin/alnasl-time-setup || say "alnasl-time-setup failed"; }
 
 # 3. the units. The other roles are switched off every boot; only what is still enabled is touched (enable
 # and disable make systemd reload, and a boot where nothing changed needs none of that).

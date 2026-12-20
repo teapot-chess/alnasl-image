@@ -75,19 +75,51 @@ network_up() {
   return 1
 }
 
+hw_alerts() {
+  local alerts="" d n alarm hex val
+  if [ -f "$ROOT/run/alnasl-data-failed" ]; then
+    alerts="data_failed"
+  fi
+  local uv=0 thr=0
+  for d in "$ROOT"/sys/class/hwmon/hwmon*; do
+    [ -r "$d/name" ] || continue
+    read -r n < "$d/name" 2>/dev/null || continue
+    if [ "$n" = "rpi_volt" ] && [ -r "$d/in0_lcrit_alarm" ]; then
+      read -r alarm < "$d/in0_lcrit_alarm" 2>/dev/null || alarm=0
+      [ "$alarm" = 1 ] && uv=1
+    fi
+  done
+  if [ -r "$ROOT/sys/devices/platform/soc/soc:firmware/get_throttled" ]; then
+    read -r hex < "$ROOT/sys/devices/platform/soc/soc:firmware/get_throttled" 2>/dev/null || hex=""
+    case "$hex" in
+      0x[0-9a-fA-F]*|[0-9a-fA-F]*)
+        val=$((16#${hex#0x}))
+        [ $((val & 0x10001)) -ne 0 ] && uv=1
+        [ $((val & 0x40006)) -ne 0 ] && thr=1
+        ;;
+    esac
+  fi
+  [ "$uv" = 1 ] && alerts="${alerts:+$alerts,}undervoltage"
+  [ "$thr" = 1 ] && alerts="${alerts:+$alerts,}throttled"
+  printf '%s' "$alerts"
+}
+
 publish() {
-  local slot version lang kbd tmp new
+  local slot version lang kbd alerts tmp new
   slot=$(grep -o 'alnasl\.slot=[AB]' "$CMDLINE" 2>/dev/null | head -n 1)
   slot=${slot#alnasl.slot=}
   version=$(sed -n 's/^ALNASL_VERSION="\{0,1\}\([0-9.]*\).*/\1/p' "$RELEASE" 2>/dev/null | head -n 1)
   lang=$(grep -o '"lang"[[:space:]]*:[[:space:]]*"[a-z]*"' "$STATE_JSON" 2>/dev/null | head -n 1 | sed 's/.*"\([a-z]*\)"$/\1/')
   case "$lang" in nl) ;; *) lang=en ;; esac
   kbd=$(sed -n 's/^KBD_ID="\{0,1\}\([a-z-]*\).*/\1/p' "$KBD_CONF" 2>/dev/null | head -n 1)
+  alerts=$(hw_alerts)
   new="slot=$slot
 version=$version
 ip=$ADDR
 lang=$lang
 kbd=${kbd:-be}"
+  [ -n "$alerts" ] && new="$new
+alerts=$alerts"
   [ -f "$SCREEN/box" ] && [ "$(cat "$SCREEN/box" 2>/dev/null)" = "$new" ] && return 0
   mkdir -p "$SCREEN" 2>/dev/null || return 0
   tmp=$SCREEN/box.tmp

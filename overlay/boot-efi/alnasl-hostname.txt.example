@@ -1,0 +1,9 @@
+# Hostname provisioning for an Alnasl box.
+#
+# Rename this file to  alnasl-hostname.txt  on the boot partition of the SD
+# card (the small drive that appears when you plug the card into a PC), put
+# the desired hostname on the first non-comment line, and boot the box.
+# Allowed characters: a-z, 0-9, and hyphens (1 to 32 characters).
+# The file is deleted after being applied.
+
+alnasl-hall-1

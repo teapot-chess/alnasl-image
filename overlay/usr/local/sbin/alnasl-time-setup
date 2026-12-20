@@ -1,0 +1,139 @@
+#!/bin/bash
+# alnasl-time-setup: timezone, local NTP server, and hostname from the boot partition.
+# Run at every boot by alnasl-mode, after /data and /boot/efi are mounted.
+#
+#   /boot/efi/alnasl-ntp.txt        TIMEZONE=<Area/Location> and/or NTP=<host/ip ...> (or "off" to clear NTP)
+#   /boot/efi/alnasl-hostname.txt   first non-empty line: hostname (a-z, 0-9, -, 1..32 chars)
+#
+# Both boot files are deleted after being applied. Timezone is also saved on /data
+# (/var/lib/alnasl-setup/timezone) and re-applied if a new A/B slot booted with default UTC.
+#
+# Paths can be overridden for scripts/test-scripts.sh:
+#   ALNASL_NTP_TXT, ALNASL_HOSTNAME_TXT, ALNASL_TIMESYNC_CONF, ALNASL_TZ_STATE,
+#   ALNASL_HOSTNAME_FILE, ALNASL_ZONEINFO_DIR, ALNASL_LOCALTIME
+set -u
+NTP_TXT=${ALNASL_NTP_TXT:-/boot/efi/alnasl-ntp.txt}
+HOST_TXT=${ALNASL_HOSTNAME_TXT:-/boot/efi/alnasl-hostname.txt}
+TIMESYNC_CONF=${ALNASL_TIMESYNC_CONF:-/etc/systemd/timesyncd.conf.d/alnasl.conf}
+TZ_STATE=${ALNASL_TZ_STATE:-/var/lib/alnasl-setup/timezone}
+HOST_FILE=${ALNASL_HOSTNAME_FILE:-/etc/hostname}
+ZONEINFO=${ALNASL_ZONEINFO_DIR:-/usr/share/zoneinfo}
+LOCALTIME=${ALNASL_LOCALTIME:-/etc/localtime}
+
+say() { echo "alnasl-time-setup: $*"; }
+
+valid_tz() {
+  case "$1" in
+    ''|*..*|/*|*/) return 1 ;;
+  esac
+  printf '%s' "$1" | grep -q -E '^[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+){0,2}$' || return 1
+  if [ -d "$ZONEINFO" ] && [ ! -f "$ZONEINFO/$1" ]; then return 1; fi
+  return 0
+}
+
+valid_ntp_token() {
+  printf '%s' "$1" | grep -q -E '^[A-Za-z0-9.:-]{1,253}$' || return 1
+  case "$1" in -*|*-) return 1 ;; esac
+  return 0
+}
+
+apply_tz() {
+  local tz=$1
+  valid_tz "$tz" || { say "invalid timezone '$tz'; ignored"; return 1; }
+  mkdir -p "$(dirname "$TZ_STATE")"
+  printf '%s\n' "$tz" > "$TZ_STATE.new" && mv -f "$TZ_STATE.new" "$TZ_STATE"
+  if command -v timedatectl >/dev/null 2>&1 && timedatectl set-timezone "$tz" 2>/dev/null; then
+    say "timezone set to $tz"
+    return 0
+  fi
+  if [ -f "$ZONEINFO/$tz" ]; then
+    ln -snf "$ZONEINFO/$tz" "$LOCALTIME" 2>/dev/null || true
+    say "timezone linked to $tz"
+    return 0
+  fi
+  return 0
+}
+
+# 1. /boot/efi/alnasl-ntp.txt
+if [ -f "$NTP_TXT" ]; then
+  lines=$(tr -d '\r' < "$NTP_TXT")
+  rm -f "$NTP_TXT"; sync 2>/dev/null || true
+  first=$(printf '%s\n' "$lines" | grep -v -E '^[[:space:]]*(#|$)' | head -n 1 | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')
+  if [ "$first" = off ]; then
+    rm -f "$TIMESYNC_CONF"
+    say "custom NTP server removed"
+  else
+    tz=""
+    ntp_set=0
+    ntp_clean=""
+    while IFS= read -r line; do
+      case "$line" in ''|'#'*) continue ;; esac
+      key=${line%%=*}
+      val=${line#*=}
+      [ "$key" = "$line" ] && continue
+      key=$(printf '%s' "$key" | tr -d '[:space:]' | tr '[:lower:]' '[:upper:]')
+      val=$(printf '%s' "$val" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
+      case "$key" in
+        TIMEZONE|TZ)
+          tz=$val ;;
+        NTP)
+          ntp_set=1
+          if [ -z "$val" ] || [ "$(printf '%s' "$val" | tr '[:upper:]' '[:lower:]')" = off ]; then
+            ntp_clean=""
+          else
+            ntp_clean=""
+            bad=0
+            for tok in $(printf '%s' "$val" | tr ',' ' '); do
+              if valid_ntp_token "$tok"; then
+                ntp_clean="${ntp_clean:+$ntp_clean }$tok"
+              else
+                say "invalid NTP server '$tok'; NTP ignored"
+                bad=1; break
+              fi
+            done
+            [ "$bad" = 1 ] && ntp_set=0
+          fi ;;
+      esac
+    done <<< "$lines"
+    [ -n "$tz" ] && apply_tz "$tz"
+    if [ "$ntp_set" = 1 ]; then
+      if [ -n "$ntp_clean" ]; then
+        mkdir -p "$(dirname "$TIMESYNC_CONF")"
+        printf '[Time]\nNTP=%s\n' "$ntp_clean" > "$TIMESYNC_CONF.new" && mv -f "$TIMESYNC_CONF.new" "$TIMESYNC_CONF"
+        say "NTP server(s) set to: $ntp_clean"
+      else
+        rm -f "$TIMESYNC_CONF"
+        say "custom NTP server cleared"
+      fi
+      if command -v systemctl >/dev/null 2>&1 && systemctl is-active -q systemd-timesyncd.service 2>/dev/null; then
+        systemctl restart --no-block systemd-timesyncd.service 2>/dev/null || true
+      fi
+    fi
+  fi
+fi
+
+# 2. Re-apply persisted timezone across A/B slot updates
+if [ -f "$TZ_STATE" ] && [ -d "$ZONEINFO" ]; then
+  saved_tz=$(tr -d '\r[:space:]' < "$TZ_STATE")
+  if valid_tz "$saved_tz"; then
+    cur_target=$(readlink "$LOCALTIME" 2>/dev/null || true)
+    if [ "$cur_target" != "$ZONEINFO/$saved_tz" ] && [ "$cur_target" != "../usr/share/zoneinfo/$saved_tz" ]; then
+      ln -snf "$ZONEINFO/$saved_tz" "$LOCALTIME" 2>/dev/null || true
+    fi
+  fi
+fi
+
+# 3. /boot/efi/alnasl-hostname.txt
+if [ -f "$HOST_TXT" ]; then
+  hname=$(tr -d '\r' < "$HOST_TXT" | grep -v -E '^[[:space:]]*(#|$)' | head -n 1 | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')
+  rm -f "$HOST_TXT"; sync 2>/dev/null || true
+  if printf '%s' "$hname" | grep -q -E '^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$'; then
+    mkdir -p "$(dirname "$HOST_FILE")"
+    printf '%s\n' "$hname" > "$HOST_FILE.new" && mv -f "$HOST_FILE.new" "$HOST_FILE"
+    hostname "$hname" 2>/dev/null || true
+    say "hostname set to $hname"
+  else
+    say "$HOST_TXT did not contain a valid hostname; removed it, changed nothing"
+  fi
+fi
+exit 0

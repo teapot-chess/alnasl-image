@@ -270,4 +270,128 @@ defmodule AlnaslSetup.Server.Net do
     Sys.run(["hostname", name])
     %{"ok" => true, "hostname" => name}
   end
+
+  # ----------------------------------------------------------------------- timezone & local NTP --
+  @timesync_dropin "/etc/systemd/timesyncd.conf.d/alnasl.conf"
+  @tz_state "/var/lib/alnasl-setup/timezone"
+  @tz_re ~r/\A[A-Za-z0-9_+-]+(?:\/[A-Za-z0-9_+-]+){0,2}\z/
+  @host_re ~r/\A[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*\z/
+
+  defp read_timezone do
+    case Sys.run(["timedatectl", "show", "-p", "Timezone", "--value"], timeout: 5) do
+      {0, out} ->
+        tz = String.trim(out)
+        if tz != "", do: tz, else: fallback_timezone()
+
+      _ ->
+        fallback_timezone()
+    end
+  end
+
+  defp fallback_timezone do
+    saved = String.trim(Sys.read(@tz_state))
+    etc = String.trim(Sys.read("/etc/timezone"))
+
+    cond do
+      saved != "" -> saved
+      etc != "" -> etc
+      true -> "UTC"
+    end
+  end
+
+  defp read_ntp_servers do
+    Sys.read(@timesync_dropin)
+    |> String.split(~r/\r?\n/)
+    |> Enum.find_value([], fn line ->
+      case Regex.run(~r/^\s*NTP\s*=\s*(.+)$/, line) do
+        [_, val] -> String.split(val, ~r/[\s,]+/, trim: true)
+        _ -> nil
+      end
+    end)
+  end
+
+  defp read_ntp_synced do
+    case Sys.run(["timedatectl", "show", "-p", "NTPSynchronized", "--value"], timeout: 5) do
+      {0, out} ->
+        case String.trim(out) do
+          "yes" -> true
+          "no" -> false
+          _ -> nil
+        end
+
+      _ ->
+        nil
+    end
+  end
+
+  def time_status do
+    %{
+      "timezone" => read_timezone(),
+      "ntp" => Enum.join(read_ntp_servers(), " "),
+      "ntp_servers" => read_ntp_servers(),
+      "ntp_synced" => read_ntp_synced(),
+      "time" => Py.strftime("%Y-%m-%d %H:%M:%S")
+    }
+  end
+
+  defp valid_ntp_host?(tok) do
+    if String.length(tok) > 253 or Regex.match?(~r/[\s\x00-\x1f\x7f]/u, tok) do
+      false
+    else
+      case valid_ip?(tok) do
+        true -> true
+        false -> Regex.match?(@host_re, tok)
+      end
+    end
+  end
+
+  defp valid_ip?(tok) do
+    _ = Py.ip_address(tok)
+    true
+  rescue
+    ArgumentError -> false
+  end
+
+  def set_time(b) do
+    if Map.has_key?(b, "timezone") do
+      tz = text_field(b, "timezone")
+
+      if tz != "" do
+        if String.length(tz) > 64 or String.contains?(tz, "..") or not Regex.match?(@tz_re, tz) do
+          raise ArgumentError, "bad_timezone"
+        end
+
+        if Sys.dir?("/usr/share/zoneinfo") and not Sys.regular?("/usr/share/zoneinfo/" <> tz) do
+          raise ArgumentError, "bad_timezone"
+        end
+
+        Sys.write_atomic(@tz_state, tz <> "\n", 0o644)
+        Sys.run(["timedatectl", "set-timezone", tz], timeout: 10)
+        Py.log("timezone set to #{tz}")
+      end
+    end
+
+    if Map.has_key?(b, "ntp") do
+      servers =
+        text_field(b, "ntp")
+        |> String.split(~r/[,\s]+/u)
+        |> Enum.reject(&(&1 == ""))
+
+      if length(servers) > 8 or not Enum.all?(servers, &valid_ntp_host?/1) do
+        raise ArgumentError, "bad_ntp"
+      end
+
+      if servers == [] do
+        File.rm(Sys.path(@timesync_dropin))
+        Py.log("custom NTP servers cleared")
+      else
+        Sys.write_atomic(@timesync_dropin, "[Time]\nNTP=#{Enum.join(servers, " ")}\n", 0o644)
+        Py.log("custom NTP servers set: #{Enum.join(servers, " ")}")
+      end
+
+      Sys.run(["systemctl", "restart", "--no-block", "systemd-timesyncd.service"], timeout: 15)
+    end
+
+    time_status()
+  end
 end

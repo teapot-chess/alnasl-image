@@ -12,11 +12,12 @@
 #   05:00; otherwise the reboot waits for the next night's window.
 # - What happened goes to /var/lib/alnasl-os-update (the diagnostics file shows it).
 set -u
-DIR=/var/lib/alnasl-os-update
+DIR=${ALNASL_OS_UPDATE_DIR:-/var/lib/alnasl-os-update}
 RESULT=$DIR/last-result
 CHANGES=$DIR/last-changes
 HISTORY=$DIR/history
 PENDING=$DIR/reboot-pending
+FROZEN=${ALNASL_UPDATES_FROZEN:-/var/lib/alnasl-setup/updates-frozen}
 SPLASH=/usr/local/sbin/alnasl-splash
 WINDOW_START=3 WINDOW_END=5   # hours, local time: [03:00, 05:00)
 DRY=0; [ "${1:-}" = --dry-run ] && DRY=1
@@ -40,7 +41,7 @@ finish() { # outcome [note]
     echo "changed:      $changed package(s)"
     echo "reboot:       $reboot"
     echo "round check:  $round_check"
-    [ -n "$errtail" ] && { echo "last lines of tdnf:"; echo "$errtail" | sed 's/^/  /'; }
+    if [ -n "$errtail" ]; then echo "last lines of tdnf:"; echo "$errtail" | sed 's/^/  /'; fi
   } > "$RESULT.tmp" && mv "$RESULT.tmp" "$RESULT"
   echo "$started  $outcome  mode=$mode changed=$changed reboot=$reboot${note:+  $note}" >> "$HISTORY"
   tail -n 60 "$HISTORY" > "$HISTORY.tmp" && mv "$HISTORY.tmp" "$HISTORY"
@@ -72,6 +73,7 @@ needs_reboot() {
   return 1
 }
 
+if [ "$DRY" = 0 ] && [ -f "$FROZEN" ]; then finish skipped "tournament freeze active (auto-updates paused)"; exit 0; fi
 if [ "$DRY" = 0 ] && ! in_window; then finish skipped "outside the 03:00-05:00 window"; exit 0; fi
 if round_in_progress; then finish skipped "round in progress"; exit 0; fi
 

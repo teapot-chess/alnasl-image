@@ -288,7 +288,7 @@ chmod 0600 $R/usr/share/alnasl/defaults/etc/wpa_supplicant/wpa_supplicant-wlan0.
 # before anything is mounted, so those stay in the slot (the updater copies them into the new one).
 install -d -m 0755 $R/data
 for d in var/lib/arkab var/lib/polis var/lib/polis-update var/lib/nunki var/lib/nunki-update var/lib/alnasl-tailscale etc/cups var/lib/alnasl-setup var/lib/alnasl-update var/lib/alnasl-os-update var/lib/docker var/lib/containerd \
-         var/log/journal etc/systemd/network/10-wired.network.d etc/systemd/network/20-wireless.network.d; do
+         var/log/journal etc/systemd/network/10-wired.network.d etc/systemd/network/20-wireless.network.d etc/systemd/timesyncd.conf.d; do
   install -d -m 0755 $R/$d
 done
 for f in keyboard.conf kiosk.conf; do rm -f $R/etc/alnasl/$f; ln -s /data/etc/alnasl/$f $R/etc/alnasl/$f; done

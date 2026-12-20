@@ -104,18 +104,76 @@ if (chrome.webNavigation && chrome.webNavigation.onErrorOccurred) {
 // v7.8: the status line at the bottom of the screen (statusline.js) asks for slot, address and version: live/box
 // (above), or else /api/sysinfo: net.eth0 / net.wlan0 are lists of "ip/prefix" (the hotspot's own address is left
 // out), image_release.slot is A or B and image_release.version the image's version.
+// Hardware alerts (undervoltage, throttled, data_failed) come from live/box alerts= or /api/sysinfo.
 chrome.runtime.onMessage.addListener(function (msg, _sender, reply) {
   if (!msg || msg.type !== "statusline") return false;
   liveBox()
-    .then(function (b) { return { slot: b.slot || "", ip: b.ip || "", version: b.version || "" }; }, function () {
+    .then(function (b) {
+      var list = (b.alerts || "").split(",").filter(Boolean);
+      return {
+        slot: b.slot || "",
+        ip: b.ip || "",
+        version: b.version || "",
+        undervoltage: list.indexOf("undervoltage") !== -1,
+        throttled: list.indexOf("throttled") !== -1,
+        data_failed: list.indexOf("data_failed") !== -1
+      };
+    }, function () {
       return ask("/api/sysinfo").then(function (s) {
         var net = s.net || {}, ip = "";
         ["eth0", "wlan0"].forEach(function (i) { if (!ip && net[i] && net[i].length) ip = String(net[i][0]).split("/")[0]; });
         var rel = s.image_release || {};
-        return { slot: rel.slot || "", ip: ip, version: rel.version || "" };
+        return {
+          slot: rel.slot || "",
+          ip: ip,
+          version: rel.version || "",
+          undervoltage: !!s.undervoltage,
+          throttled: !!s.throttled,
+          data_failed: s.data_mounted === false
+        };
       });
     })
     .then(reply)
     .catch(function () { reply(null); });
   return true; // async reply
 });
+
+// Renderer liveness watchdog: statusline.js pings every 30 s; if a box/app tab stops responding to a direct
+// probe after 2 missed intervals (90 s), reload that tab without waking the idle setup server.
+var tabSeen = {};
+var tabReloadedAt = {};
+chrome.runtime.onMessage.addListener(function (msg, sender, reply) {
+  if (!msg || msg.type !== "renderer-alive") return false;
+  if (sender && sender.tab && sender.tab.id != null) tabSeen[sender.tab.id] = Date.now();
+  reply({ ok: true });
+  return false;
+});
+if (chrome.tabs && chrome.tabs.onRemoved) {
+  chrome.tabs.onRemoved.addListener(function (tabId) {
+    delete tabSeen[tabId];
+    delete tabReloadedAt[tabId];
+  });
+}
+setInterval(function () {
+  if (!chrome.tabs || !chrome.tabs.query) return;
+  var now = Date.now();
+  chrome.tabs.query({}, function (tabs) {
+    if (chrome.runtime.lastError || !tabs) return;
+    tabs.forEach(function (tab) {
+      if (!tab || tab.id == null || !isBoxUrl(tab.url)) return;
+      var last = tabSeen[tab.id];
+      if (!last) { tabSeen[tab.id] = now; return; }
+      if (now - last < 90000) return;
+      if (tabReloadedAt[tab.id] && now - tabReloadedAt[tab.id] < 120000) return;
+      chrome.tabs.sendMessage(tab.id, { type: "renderer-probe" }, function (res) {
+        if (!chrome.runtime.lastError && res && res.ok) {
+          tabSeen[tab.id] = Date.now();
+          return;
+        }
+        tabReloadedAt[tab.id] = Date.now();
+        tabSeen[tab.id] = Date.now();
+        chrome.tabs.reload(tab.id);
+      });
+    });
+  });
+}, 30000);
