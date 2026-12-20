@@ -38,6 +38,8 @@ p { margin: 0 0 12px; } .dim { color: var(--dim); } .small { font-size: 16px; }
 .steps i.on { background: var(--accent); }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 20px; margin-bottom: 16px; }
 .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+.menu-sec-h { font-size: 14px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--dim); margin: 20px 0 10px; }
+.menu-sec-h:first-child { margin-top: 0; }
 .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 26px 20px;
   min-height: 170px; color: var(--text); text-align: left; cursor: pointer; display: flex; flex-direction: column;
   justify-content: flex-end; gap: 6px; transition: transform .12s, background .12s, border-color .12s; font: inherit; }

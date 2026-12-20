@@ -28,6 +28,7 @@ const TX = {
     kiosk_warn: "Without the display this screen disappears. Run 'alnasl-setup' on the box, or use the web page, to get back.",
     done_title: "All set", done_d: "%s opens next. The menu button in the corner brings you back here.", open_alnasl: "Open %s",
     menu: "Menu", m_alnasl: "Alnasl", m_alnasl_d: "The boards and pairings", m_settings: "Settings", m_settings_d: "Network, keyboard, services, display",
+    m_sec_std: "Standard box options", m_sec_role: "%s options", s_sec_std: "Standard settings", s_sec_role: "%s settings",
     m_info: "System info", m_info_d: "Addresses, versions, uptime", m_power: "Restart / Shut down", m_power_d: "Switch the box off safely",
     alnasl_down: "Alnasl is not running on this box. Turn it on in Settings > Services.",
     settings: "Settings", display: "Display", scale: "Size of everything on screen", scale_note: "Raise it for a large TV seen from far away. The display restarts.",
@@ -216,7 +217,8 @@ const TX = {
     s_kiosk: "Scherm", s_kiosk_d: "Toont Alnasl schermvullend op het HDMI-scherm.",
     kiosk_warn: "Zonder scherm verdwijnt dit scherm. Voer 'alnasl-setup' op de box uit, of gebruik de webpagina, om terug te komen.",
     done_title: "Alles klaar", done_d: "%s opent nu. Met de menuknop in de hoek kom je hier terug.", open_alnasl: "%s openen",
-    menu: "Menu", m_alnasl: "Alnasl", m_alnasl_d: "De borden en de indelingen", m_settings: "Instellingen", m_settings_d: "Netwerk, toetsenbord, diensten, scherm",
+    menu: "Menu", m_alnasl: "Alnasl", m_alnasl_d: "De borden en de paringen", m_settings: "Instellingen", m_settings_d: "Netwerk, toetsenbord, diensten, scherm",
+    m_sec_std: "Standaard box-opties", m_sec_role: "%s-opties", s_sec_std: "Standaardinstellingen", s_sec_role: "%s-instellingen",
     m_info: "Systeeminfo", m_info_d: "Adressen, versies, looptijd", m_power: "Herstarten / Afsluiten", m_power_d: "Zet de box veilig uit",
     alnasl_down: "Alnasl draait niet op deze box. Zet het aan via Instellingen > Diensten.",
     settings: "Instellingen", display: "Scherm", scale: "Grootte van alles op het scherm", scale_note: "Verhoog dit voor een grote tv die je van ver bekijkt. Het scherm herstart.",
@@ -739,30 +741,41 @@ function compactMenu(r) {
   const done = (fn) => () => { close(); fn(); };                // to a page: this entry stays the menu's
   const stay = (fn) => done(() => { qset({ menu: null }); fn(); });  // stays on the compact page
   const again = () => compactMenu(r);                             // a dialog that is cancelled returns here
-  const close = modal([h("div", { class: "cmp-tiles", id: "cmp-tiles" },
-    tile(t("cmp_t_role"), ROLE_NAME[role], done(() => modeDialog(again))),
-    tile(t("cmp_t_pin"), "", done(() => go("/settings/pin?from=compact"))),
-    tile(t("wifi"), "", done(() => go("/settings/network?tab=wifi&from=compact"))),
-    role === "nunki" ? tile(t("nk"), "", done(() => go("/nunki?from=compact"))) : null,
-    role === "nunki" ? tile(t("lb"), "", done(() => go("/liveboards?from=compact"))) : null,
-    role === "nunki" ? tile(t("scr"), "", done(() => go("/settings/screens?from=compact"))) : null,
-    // v7.7: the nunki panel's own language, English or Dutch; every other page of the box stays English
-    role === "nunki" ? tile(t("cmp_t_lang"), LANG === "nl" ? "Nederlands" : "English", stay(async () => {
-      S.lang = LANG === "nl" ? "en" : "nl";
-      await api("/api/lang", { lang: S.lang }).catch(() => 0);
-      route();
-    })) : null,
-    tile(t("rm"), "", done(() => go("/settings/remote?from=compact"))),
-    tile(t("cmp_t_logs"), "", done(() => go("/logs?from=compact"))),
-    // the menu's own System updates page (updPage), stylus-sized: one updater, two ways in
-    tile(t("cmp_t_upd"), "", done(() => go("/settings/updates?from=compact"))),
-    tile(t("cmp_t_qr"), "", stay(() => { CMP_FORCE_QR = true; compactDraw(); })),
-    tile(t("touch"), "", done(() => go("/settings/touch?from=compact"))),
-    tile(t("power"), "", done(() => powerDialog(again))),
-    tile(S.theme === "light" ? t("cmp_t_dark") : t("cmp_t_light"), "", stay(async () => {
-      S.theme = S.theme === "light" ? "dark" : "light"; applyTheme(S.theme);
-      await api("/api/theme", { theme: S.theme }).catch(() => 0);
-    }))),
+  const roleTiles = [];
+  if (role === "nunki") {
+    roleTiles.push(
+      tile(t("nk"), "", done(() => go("/nunki?from=compact"))),
+      tile(t("lb"), "", done(() => go("/liveboards?from=compact"))),
+      tile(t("scr"), "", done(() => go("/settings/screens?from=compact"))),
+      // v7.7: the nunki panel's own language, English or Dutch; every other page of the box stays English
+      tile(t("cmp_t_lang"), LANG === "nl" ? "Nederlands" : "English", stay(async () => {
+        S.lang = LANG === "nl" ? "en" : "nl";
+        await api("/api/lang", { lang: S.lang }).catch(() => 0);
+        route();
+      }))
+    );
+  } else if (role === "polis") {
+    roleTiles.push(tile(t("printers"), "", done(() => go("/settings/printers?from=compact"))));
+  }
+  const close = modal([h("div", { id: "cmp-tiles" },
+    h("div", { class: "menu-sec-h" }, t("m_sec_std")),
+    h("div", { class: "cmp-tiles", id: "cmp-tiles-std" },
+      tile(t("cmp_t_role"), ROLE_NAME[role], done(() => modeDialog(again))),
+      tile(t("cmp_t_pin"), "", done(() => go("/settings/pin?from=compact"))),
+      tile(t("wifi"), "", done(() => go("/settings/network?tab=wifi&from=compact"))),
+      tile(t("rm"), "", done(() => go("/settings/remote?from=compact"))),
+      tile(t("cmp_t_logs"), "", done(() => go("/logs?from=compact"))),
+      // the menu's own System updates page (updPage), stylus-sized: one updater, two ways in
+      tile(t("cmp_t_upd"), "", done(() => go("/settings/updates?from=compact"))),
+      tile(t("cmp_t_qr"), "", stay(() => { CMP_FORCE_QR = true; compactDraw(); })),
+      tile(t("touch"), "", done(() => go("/settings/touch?from=compact"))),
+      tile(t("power"), "", done(() => powerDialog(again))),
+      tile(S.theme === "light" ? t("cmp_t_dark") : t("cmp_t_light"), "", stay(async () => {
+        S.theme = S.theme === "light" ? "dark" : "light"; applyTheme(S.theme);
+        await api("/api/theme", { theme: S.theme }).catch(() => 0);
+      }))),
+    roleTiles.length ? h("div", { class: "menu-sec-h" }, tf("m_sec_role", ROLE_NAME[role])) : null,
+    roleTiles.length ? h("div", { class: "cmp-tiles", id: "cmp-tiles-role" }, ...roleTiles) : null),
     h("button", { class: "btn cmp-menu", id: "cmp-close", onclick: () => { close(); qset({ menu: null }); compactDraw(); } }, t("close"))]);
 }
 
@@ -853,17 +866,29 @@ function pinTile() {
 }
 function menu() {
   const r = roleNow();
-  shell(t("menu"), [statusStrip(r), hotspotCard(), h("div", { class: "grid" },
-    tile(ROLE_NAME[r], t(r === "alnasl" ? "m_alnasl_d" : "m_" + r + "_d"), openAlnasl),
-    r === "nunki" ? tile(t("nk"), t("nk_tile"), () => go("/nunki")) : null,
-    r === "nunki" ? tile(t("lb"), t("lb_tile"), () => go("/liveboards")) : null,
-    tile(t("m_settings"), t("m_settings_d"), () => go("/settings")),
-    pinTile(),
-    tile(t("m_info"), t("m_info_d"), () => go("/info")),
-    tile(t("m_help"), t("m_help_d"), () => go("/help")),
-    tile(t("m_diag"), t("m_diag_d"), () => go("/diag")),
-    tile(t("m_console"), t("m_console_d"), consoleDialog),
-    tile(t("m_power"), t("m_power_d"), powerDialog))]);
+  const roleTiles = [tile(ROLE_NAME[r], t(r === "alnasl" ? "m_alnasl_d" : "m_" + r + "_d"), openAlnasl)];
+  if (r === "nunki") {
+    roleTiles.push(
+      tile(t("nk"), t("nk_tile"), () => go("/nunki")),
+      tile(t("lb"), t("lb_tile"), () => go("/liveboards")),
+      tile(t("scr"), t("scr_tile"), () => go("/settings/screens")),
+      tile(t("sound"), t("sound_tile"), () => go("/settings/sound"))
+    );
+  } else if (r === "polis") {
+    roleTiles.push(tile(t("printers"), t("printers_tile"), () => go("/settings/printers")));
+  }
+  shell(t("menu"), [statusStrip(r), hotspotCard(),
+    h("h2", { class: "menu-sec-h", id: "menu-std-h" }, t("m_sec_std")),
+    h("div", { class: "grid", id: "menu-std" },
+      tile(t("m_settings"), t("m_settings_d"), () => go("/settings")),
+      pinTile(),
+      tile(t("m_info"), t("m_info_d"), () => go("/info")),
+      tile(t("m_help"), t("m_help_d"), () => go("/help")),
+      tile(t("m_diag"), t("m_diag_d"), () => go("/diag")),
+      tile(t("m_console"), t("m_console_d"), consoleDialog),
+      tile(t("m_power"), t("m_power_d"), powerDialog)),
+    h("h2", { class: "menu-sec-h", id: "menu-role-h" }, tf("m_sec_role", ROLE_NAME[r])),
+    h("div", { class: "grid", id: "menu-role" }, ...roleTiles)]);
 }
 function consoleDialog() {
   const out = h("div", {});
@@ -1078,21 +1103,30 @@ function settings(sub) {
   const subs = { network: netPage, keyboard: kbdPage, services: svcPage, display: dispPage, help: helpSettings, updates: updPage,
     printers: printersPage, sound: soundPage, touch: touchPage, pin: pinPage, screens: screensPage, remote: remotePage };
   if (!sub || !subs[sub]) {
+    const r = roleNow();
+    const roleTiles = [];
+    if (r === "polis") roleTiles.push(tile(t("printers"), t("printers_tile"), () => go("/settings/printers")));
+    if (r === "nunki") {
+      roleTiles.push(
+        tile(t("sound"), t("sound_tile"), () => go("/settings/sound")),
+        tile(t("scr"), t("scr_tile"), () => go("/settings/screens"))
+      );
+    }
     return shell(t("settings"), [
-      h("div", { class: "grid" },
+      h("h2", { class: "menu-sec-h", id: "settings-std-h" }, t("s_sec_std")),
+      h("div", { class: "grid", id: "settings-std" },
         tile(t("network"), "", () => go("/settings/network")),
         tile(t("keyboard"), "", () => go("/settings/keyboard")),
         tile(t("services"), "", () => go("/settings/services")),
         tile(t("display"), "", () => go("/settings/display")),
-        tile(t("m_help"), "", () => go("/settings/help")),
-        tile(t("upd"), t("upd_tile"), () => go("/settings/updates")),
         tile(t("pin"), t("pin_tile"), () => go("/settings/pin")),
-        roleNow() === "polis" ? tile(t("printers"), t("printers_tile"), () => go("/settings/printers")) : null,
-        roleNow() === "nunki" ? tile(t("sound"), t("sound_tile"), () => go("/settings/sound")) : null,
-        roleNow() === "nunki" ? tile(t("scr"), t("scr_tile"), () => go("/settings/screens")) : null,
+        tile(t("upd"), t("upd_tile"), () => go("/settings/updates")),
         tile(t("rm"), t("rm_tile"), () => go("/settings/remote")),
+        tile(t("m_help"), "", () => go("/settings/help")),
         S.touch === "xpt2046" ? tile(t("touch"), t("touch_tile"), () => go("/settings/touch")) : null),
-      h("p", { class: "dim", id: "role-now", style: "margin-top:22px" }, tf("role_now", ROLE_NAME[roleNow()])),
+      roleTiles.length ? h("h2", { class: "menu-sec-h", id: "settings-role-h" }, tf("s_sec_role", ROLE_NAME[r])) : null,
+      roleTiles.length ? h("div", { class: "grid", id: "settings-role" }, ...roleTiles) : null,
+      h("p", { class: "dim", id: "role-now", style: "margin-top:22px" }, tf("role_now", ROLE_NAME[r])),
       h("div", { class: "row" }, h("button", { class: "btn sm", onclick: rerun }, t("rerun")),
         h("button", { class: "btn sm", id: "mode-open", onclick: modeDialog }, t("role_change")),
         h("button", { class: "btn sm danger", id: "reset-open", onclick: resetDialog }, t("reset")))], { home: true });
