@@ -21,16 +21,50 @@
     "font:500 12px/1 ui-monospace,'DejaVu Sans Mono',monospace;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden";
   root.appendChild(line);
 
-  function put(parts) {
+  function put(parts, alerts) {
     line.replaceChildren();
+    var hasAlerts = alerts && alerts.length > 0;
+    line.style.justifyContent = hasAlerts ? "space-between" : "flex-end";
+    if (hasAlerts) {
+      var left = document.createElement("div");
+      left.style.cssText = "display:flex;align-items:center;gap:8px;overflow:hidden";
+      alerts.forEach(function (a) {
+        var b = document.createElement("span");
+        b.textContent = a.text;
+        b.style.cssText = "padding:1px 7px;border-radius:4px;font-weight:700;letter-spacing:.03em;" +
+          (a.sev === "bad" ? "background:#7f1d1d;color:#fecaca;border:1px solid #f87171" : "background:#78350f;color:#fef3c7;border:1px solid #fbbf24");
+        left.appendChild(b);
+      });
+      line.appendChild(left);
+    }
+    var right = document.createElement("div");
+    right.style.cssText = "display:flex;align-items:center;gap:12px";
     parts.forEach(function (t, i) {
-      if (i) { var d = document.createElement("span"); d.textContent = "|"; d.style.opacity = ".4"; line.appendChild(d); }
-      var s = document.createElement("span"); s.textContent = t; line.appendChild(s);
+      if (i) { var d = document.createElement("span"); d.textContent = "|"; d.style.opacity = ".4"; right.appendChild(d); }
+      var s = document.createElement("span"); s.textContent = t; right.appendChild(s);
+    });
+    line.appendChild(right);
+  }
+  put(["Alnasl"], []);
+
+  function pingAlive() {
+    try {
+      chrome.runtime.sendMessage({ type: "renderer-alive" }, function () { /* ignore */ });
+    } catch (e) { /* ignore */ }
+  }
+
+  if (chrome.runtime && chrome.runtime.onMessage) {
+    chrome.runtime.onMessage.addListener(function (msg, _sender, reply) {
+      if (msg && msg.type === "renderer-probe") {
+        reply({ ok: true });
+        return false;
+      }
+      return false;
     });
   }
-  put(["Alnasl"]);
 
   function refresh() {
+    pingAlive();
     try {
       chrome.runtime.sendMessage({ type: "statusline" }, function (s) {
         if (chrome.runtime.lastError || !s) return;
@@ -38,7 +72,11 @@
         if (s.slot) p.push("Slot " + s.slot);
         p.push(s.ip || "no network");
         if (s.version) p.push("v" + s.version);
-        put(p);
+        var alerts = [];
+        if (s.data_failed) alerts.push({ sev: "bad", text: "DATA PARTITION FAILED" });
+        if (s.undervoltage) alerts.push({ sev: "bad", text: "LOW POWER / UNDERVOLTAGE" });
+        if (s.throttled) alerts.push({ sev: "warn", text: "CPU THROTTLED" });
+        put(p, alerts);
       });
     } catch (e) { /* the extension was reloaded; the next page load starts a fresh line */ }
   }

@@ -75,7 +75,7 @@ defmodule AlnaslSetup.Diag do
 
   # ------------------------------------------------------------------------------------- redact --
 
-  @secret_keys "(?:psk|passphrase|wpa_passphrase|password|sae_password|wep_key\\d?|private_key_passwd|identity|anonymous_identity|pairwise_psk|authkey|auth-key|auth_key|ts_authkey|tskey)"
+  @secret_keys "(?:psk|passphrase|wpa_passphrase|password|sae_password|wep_key\\d?|private_key_passwd|identity|anonymous_identity|pairwise_psk|authkey|auth-key|auth_key|ts_authkey|tskey|access_key|secret_key|litestream|replica|litestream_access_key_id|litestream_secret_access_key|aws_access_key_id|aws_secret_access_key)"
   @redactions [
     # wpa_supplicant style "key=value" lines, quoted or not, also commented-out ones (#psk="clear")
     {"(?im)^(\\s*#?\\s*" <> @secret_keys <> "\\s*=).*$", "\\1<redacted>"},
@@ -482,11 +482,32 @@ defmodule AlnaslSetup.Diag do
   """
   def role_text do
     flags = Enum.filter(@roles, &Sys.exists?(Path.join(@role_run, &1)))
+    spare = Sys.exists?(@role_run <> "/spare")
+    ls_bin = Sys.exists?("/usr/local/bin/litestream")
+    ls_cfg_path = "/var/lib/alnasl-setup/replica.env"
+    ls_cfg = Sys.exists?(ls_cfg_path)
+
+    ls_scheme =
+      if ls_cfg do
+        case Regex.run(~r/^ALNASL_TAKEOVER_REPLICA=([a-z0-9+.-]+):\/\//m, read(ls_cfg_path)) do
+          [_, scheme] -> scheme
+          _ -> "configured"
+        end
+      else
+        nil
+      end
+
+    {ls_rc, ls_out} = runo(["pgrep", "-x", "litestream"], 5)
+    ls_running = ls_rc == 0 and strip(ls_out) != ""
 
     [
       "role as chosen:     #{or_text(strip(read(@role_file)), "(no file: alnasl, the default)")}  (#{@role_file})",
       "role this boot:     #{or_text(strip(read(@role_run <> "/role")), "(none: alnasl-mode did not run)")}  (#{@role_run}/role)",
       "v6 word this boot:  #{or_text(strip(read(@role_run <> "/mode")), "-")}  (#{@role_run}/mode)",
+      "spare standby mode: #{if spare, do: "yes (/run/alnasl-mode/spare)", else: "no"}",
+      "backup sync binary: #{if ls_bin, do: "installed (/usr/local/bin/litestream)", else: "not installed"}",
+      "backup sync config: #{if ls_cfg, do: "configured (#{ls_scheme})", else: "not configured"}",
+      "backup sync state:  #{if ls_running, do: "running", else: "stopped"}",
       "role flags present: " <>
         if(flags == [], do: "NONE: every role's app is held back by its condition", else: Enum.join(flags, " ")),
       "units applied for:  #{or_text(strip(read(@role_applied)), "(none yet)")}  (#{@role_applied})",

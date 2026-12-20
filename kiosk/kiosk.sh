@@ -292,10 +292,12 @@ reload_browser() { # reason
   echo "kiosk: restarting the browser: $1"
   echo "$(date '+%Y-%m-%d %H:%M:%S') $1" >> "$RELOADLOG"
   pkill -x chromium
+  sleep 2
+  pkill -KILL -x chromium 2>/dev/null || true
 }
 if [ -z "${KIOSK_NO_WATCHDOG:-}" ]; then
 (
-  down=0; adown=0
+  down=0; adown=0; browser_up=0; rend_miss=0
   while sleep 10; do
     # The menu server only matters to the menu pages themselves; the Alnasl page does not use it.
     # v7.7.4: so it is only asked while one of them is open. It stops when nothing asks it anything, and this
@@ -306,6 +308,27 @@ if [ -z "${KIOSK_NO_WATCHDOG:-}" ]; then
     else
       down=$((down + 1))
       [ "$down" -eq 3 ] && echo "kiosk: the menu server did not answer for 30 s"
+    fi
+    # Renderer watchdog: if Chromium has been running for >= 30 s and has no renderer process for 20 s
+    # (or its browser process turned defunct), restart Chromium so the screen cannot stay wedged.
+    if pgrep -x chromium >/dev/null 2>&1; then
+      browser_up=$((browser_up + 1))
+      if ps -o stat= -C chromium 2>/dev/null | grep -q '^Z'; then
+        reload_browser "chromium browser process is defunct"
+        browser_up=0; rend_miss=0
+      elif [ "$browser_up" -ge 3 ]; then
+        if pgrep -f -- 'chromium.*--type=renderer' >/dev/null 2>&1; then
+          rend_miss=0
+        else
+          rend_miss=$((rend_miss + 1))
+          if [ "$rend_miss" -ge 2 ]; then
+            reload_browser "chromium renderer process missing or crashed"
+            rend_miss=0; browser_up=0
+          fi
+        fi
+      fi
+    else
+      browser_up=0; rend_miss=0
     fi
     # v7: the box's own app, whichever role it has (alnasl-kiosk passes its port).
     # v7.7.3: and the path that says it is up (KIOSK_APP_HEALTH): Alnasl's /healthz (200 while its endpoint serves

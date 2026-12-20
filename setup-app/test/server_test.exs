@@ -1126,6 +1126,13 @@ defmodule AlnaslSetup.ServerTest do
             ["lpstat", "-p"] ->
               {0, "printer hall is idle.  enabled since Sat\nprinter usb1 disabled since Sat -\n\treason\n"}
 
+            ["lpstat", "-p", "-l"] ->
+              {0,
+               "printer hall is idle.  enabled since Sat\n\tAlerts: none\nprinter usb1 disabled since Sat -\n\treason\n\tAlerts: media-jam-error\n"}
+
+            ["lpstat", "-o"] ->
+              {0, "usb1-14 polis 4096 Sat\nusb1-15 polis 2048 Sat\n"}
+
             ["lpinfo" | _] ->
               {0, "network ipp\ndirect usb://HP/LaserJet?serial=12\ndirect usb://Brother/HL?serial=9\n"}
 
@@ -1140,8 +1147,22 @@ defmodule AlnaslSetup.ServerTest do
 
       assert json("/api/printers") == %{
                "printers" => [
-                 %{"name" => "hall", "uri" => "ipp://10.0.0.9/ipp/print", "default" => true, "state" => "idle"},
-                 %{"name" => "usb1", "uri" => "usb://HP/LaserJet", "default" => false, "state" => "disabled"}
+                 %{
+                   "name" => "hall",
+                   "uri" => "ipp://10.0.0.9/ipp/print",
+                   "default" => true,
+                   "state" => "idle",
+                   "reasons" => [],
+                   "jobs" => 0
+                 },
+                 %{
+                   "name" => "usb1",
+                   "uri" => "usb://HP/LaserJet",
+                   "default" => false,
+                   "state" => "disabled",
+                   "reasons" => ["reason", "media-jam-error"],
+                   "jobs" => 2
+                 }
                ],
                "cups" => false
              }
@@ -1155,14 +1176,40 @@ defmodule AlnaslSetup.ServerTest do
       assert r.status == 400 and r.json == %{"error" => "not_polis"}
     end
 
-    test "add by address, by USB; default, remove, test page" do
+    test "add by address, by USB; default, resume, clear, remove, test page" do
       Box.put("/run/alnasl-mode/role", "polis\n")
       cups()
       assert %{"printers" => [_, _]} = ok!(post("/api/printers/add", %{"address" => "10.0.0.20"}))
-      assert ran?(["lpadmin", "-p", "10-0-0-20", "-E", "-v", "ipp://10.0.0.20/ipp/print", "-m", "everywhere"])
+
+      assert ran?([
+               "lpadmin",
+               "-p",
+               "10-0-0-20",
+               "-E",
+               "-v",
+               "ipp://10.0.0.20/ipp/print",
+               "-m",
+               "everywhere",
+               "-o",
+               "printer-error-policy=retry-job"
+             ])
+
       refute ran?(["lpadmin", "-d", "10-0-0-20"])
       ok!(post("/api/printers/add", %{"usb" => "usb://Brother/HL?serial=9", "name" => "Office_1"}))
-      assert ran?(["lpadmin", "-p", "Office_1", "-E", "-v", "usb://Brother/HL?serial=9", "-m", "raw"])
+
+      assert ran?([
+               "lpadmin",
+               "-p",
+               "Office_1",
+               "-E",
+               "-v",
+               "usb://Brother/HL?serial=9",
+               "-m",
+               "raw",
+               "-o",
+               "printer-error-policy=retry-job"
+             ])
+
       assert post("/api/printers/add", %{"usb" => "usb://Other/X"}).json == %{"error" => "bad_printer_address"}
       assert post("/api/printers/add", %{"address" => "a b"}).json == %{"error" => "bad_printer_address"}
 
@@ -1173,6 +1220,11 @@ defmodule AlnaslSetup.ServerTest do
       ok!(post("/api/printers/default", %{"name" => "usb1"}))
       assert ran?(["lpadmin", "-d", "usb1"])
       assert post("/api/printers/default", %{"name" => "ghost"}).json == %{"error" => "bad_printer_name"}
+      ok!(post("/api/printers/resume", %{"name" => "usb1"}))
+      assert ran?(["cupsenable", "usb1"])
+      assert ran?(["cupsaccept", "usb1"])
+      ok!(post("/api/printers/clear", %{"name" => "usb1"}))
+      assert ran?(["cancel", "-a", "usb1"])
       ok!(post("/api/printers/remove", %{"name" => "usb1"}))
       assert ran?(["lpadmin", "-x", "usb1"])
 
@@ -1806,6 +1858,18 @@ defmodule AlnaslSetup.ServerTest do
                "disk_free" => 4096 * 500_000,
                "temp_c" => 45.2,
                "display" => "path=cage mode=1920x1080",
+               "undervoltage" => false,
+               "throttled" => false,
+               "throttled_hex" => nil,
+               "data_mounted" => nil,
+               "data_error" => nil,
+               "litestream" => %{
+                 "installed" => false,
+                 "configured" => false,
+                 "scheme" => nil,
+                 "running" => false,
+                 "spare" => false
+               },
                "net" => %{"eth0" => ["192.168.1.9/24"]}
              }
 
@@ -1822,6 +1886,86 @@ defmodule AlnaslSetup.ServerTest do
       assert s["temp_c"] == nil and s["os"] == "?" and s["image"] == "?" and s["alnasl"] == "?"
       assert s["uptime"] == 0 and s["display"] == "unknown" and s["net"] == %{}
       assert s["image_release"] == %{"train" => "", "version" => "", "slot" => ""}
+      assert s["undervoltage"] == false and s["throttled"] == false and s["throttled_hex"] == nil
+      assert s["data_mounted"] == nil and s["data_error"] == nil
+      assert s["litestream"]["configured"] == false
+    end
+
+    test "/api/sysinfo reports live undervoltage, throttled, data mount failure, and litestream status" do
+      Box.put("/sys/class/hwmon/hwmon0/name", "rpi_volt\n")
+      Box.put("/sys/class/hwmon/hwmon0/in0_lcrit_alarm", "1\n")
+      Box.put("/run/alnasl-data-failed", "failed: /dev/mmcblk0p4 does not mount\n")
+      Box.put("/usr/local/bin/litestream", "bin")
+
+      Box.put(
+        "/var/lib/alnasl-setup/replica.env",
+        "ALNASL_TAKEOVER_REPLICA=s3://bucket/hall\nLITESTREAM_SECRET_ACCESS_KEY=secret\n"
+      )
+
+      Box.put("/run/alnasl-mode/spare", "")
+
+      if match?({:unix, _}, :os.type()) do
+        Box.put("/sys/devices/platform/soc/soc:firmware/get_throttled", "0x50005\n")
+      end
+
+      runner(fn
+        ["pgrep", "-x", "litestream"] -> {0, "4242\n"}
+        _ -> nil
+      end)
+
+      s = json("/api/sysinfo")
+      assert s["undervoltage"] == true
+      assert s["data_mounted"] == false
+      assert s["data_error"] == "failed: /dev/mmcblk0p4 does not mount"
+
+      assert s["litestream"] == %{
+               "installed" => true,
+               "configured" => true,
+               "scheme" => "s3",
+               "running" => true,
+               "spare" => true
+             }
+
+      if match?({:unix, _}, :os.type()) do
+        assert s["throttled"] == true
+        assert s["throttled_hex"] == "0x50005"
+      end
+    end
+
+    test "tournament freeze toggle (/api/system/freeze) persists updates-frozen flag" do
+      r1 = ok!(post("/api/system/freeze", %{"frozen" => true}))
+      assert Sys.exists?("/var/lib/alnasl-setup/updates-frozen")
+      assert r1["updates_frozen"] == true
+
+      r2 = ok!(post("/api/system/freeze", %{"frozen" => false}))
+      refute Sys.exists?("/var/lib/alnasl-setup/updates-frozen")
+      assert r2["updates_frozen"] == false
+    end
+
+    test "timezone and local NTP API (/api/time)" do
+      runner(fn
+        ["timedatectl", "show", "-p", "Timezone", "--value"] -> {0, "Europe/Brussels\n"}
+        ["timedatectl", "show", "-p", "NTPSynchronized", "--value"] -> {0, "yes\n"}
+        _ -> nil
+      end)
+
+      r = ok!(post("/api/time", %{"timezone" => "Europe/Brussels", "ntp" => "192.168.1.1 ntp.hall.local"}))
+      assert r["timezone"] == "Europe/Brussels"
+      assert r["ntp"] == "192.168.1.1 ntp.hall.local"
+      assert r["ntp_synced"] == true
+      assert Sys.read("/etc/systemd/timesyncd.conf.d/alnasl.conf") == "[Time]\nNTP=192.168.1.1 ntp.hall.local\n"
+      assert Sys.read("/var/lib/alnasl-setup/timezone") == "Europe/Brussels\n"
+      assert ran?(["timedatectl", "set-timezone", "Europe/Brussels"])
+      assert ran?(["systemctl", "restart", "--no-block", "systemd-timesyncd.service"])
+
+      # Clearing NTP removes drop-in
+      r2 = ok!(post("/api/time", %{"ntp" => ""}))
+      assert r2["ntp"] == ""
+      refute Sys.exists?("/etc/systemd/timesyncd.conf.d/alnasl.conf")
+
+      # Invalid inputs are rejected
+      assert post("/api/time", %{"timezone" => "../etc/passwd"}).status == 400
+      assert post("/api/time", %{"ntp" => "bad;rm -rf /"}).status == 400
     end
 
     test "round(x, 1) as Python does it" do

@@ -1,0 +1,14 @@
+# Timezone and local NTP server provisioning for an Alnasl box.
+#
+# Rename this file to  alnasl-ntp.txt  on the boot partition of the SD card
+# (the small drive that appears when you plug the card into a PC) and boot
+# the box. The settings are applied at boot and this file is deleted.
+#
+# Use this for:
+# - Tournaments outside UTC (so nightly maintenance windows match local time)
+# - Offline halls with a local NTP server (router, NAS, or hall server)
+#
+# To remove a previously configured custom NTP server, put a single line: off
+
+TIMEZONE=Europe/Brussels
+NTP=192.168.1.1

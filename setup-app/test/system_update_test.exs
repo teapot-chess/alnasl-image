@@ -281,6 +281,7 @@ defmodule AlnaslSetup.SystemUpdateTest do
       for {word, role} <- [
             {"slave", "arkab"},
             {"master", "alnasl"},
+            {"spare", "alnasl"},
             {"polis\n", "polis"},
             {"NUNKI", "nunki"},
             {"arkab", "arkab"},
@@ -348,6 +349,19 @@ defmodule AlnaslSetup.SystemUpdateTest do
       assert U.health() == {false, "the screen"}
       Box.put("/run/alnasl-kiosk/painted", "")
       assert U.health() == {true, ""}
+    end
+
+    test "tournament freeze skips nightly updates and reports updates_frozen in status" do
+      refute U.updates_frozen?()
+      assert U.status()["updates_frozen"] == false
+
+      Box.put("/var/lib/alnasl-setup/updates-frozen", "1\n")
+      assert U.updates_frozen?()
+      assert U.status()["updates_frozen"] == true
+
+      # --nightly returns 4 immediately without touching HTTP or grubenv
+      seams!(lock: fn _, _ -> {:ok, fn -> :ok end} end, http: fn _, _ -> raise "should not fetch when frozen" end)
+      assert U.main(["--nightly"]) == 4
     end
 
     test "no round check on a box without Alnasl" do

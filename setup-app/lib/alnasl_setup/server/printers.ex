@@ -19,6 +19,82 @@ defmodule AlnaslSetup.Server.Printers do
     end
   end
 
+  @lpstat_meta_prefixes [
+    "Form mounted:",
+    "Content types:",
+    "Printer types:",
+    "Description:",
+    "Connection:",
+    "Interface:",
+    "On fault:",
+    "After fault:",
+    "Users allowed:",
+    "Forms allowed:",
+    "Banner required",
+    "Charset sets:",
+    "Default pitch:",
+    "Default page size:",
+    "Default port settings:",
+    "Location:"
+  ]
+
+  defp parse_printers_output(out) do
+    out
+    |> String.split(~r/\r?\n/)
+    |> Enum.reduce([], fn line, acc ->
+      case Regex.run(~r/^printer (\S+) (.*)$/, line) do
+        [_, name, rest] ->
+          [{name, rest, []} | acc]
+
+        _ ->
+          case acc do
+            [{name, rest, lines} | tail] -> [{name, rest, [line | lines]} | tail]
+            [] -> []
+          end
+      end
+    end)
+    |> Enum.reverse()
+    |> Enum.map(fn {name, rest, lines} -> {name, rest, Enum.reverse(lines)} end)
+  end
+
+  defp extract_reasons(extra_lines) do
+    extra_lines
+    |> Enum.flat_map(fn raw ->
+      t = String.trim(raw)
+
+      cond do
+        t == "" or String.downcase(t) == "none" ->
+          []
+
+        String.starts_with?(t, "Alerts:") ->
+          t
+          |> String.replace_prefix("Alerts:", "")
+          |> String.split(~r/[\s,]+/, trim: true)
+          |> Enum.reject(&(String.downcase(&1) == "none"))
+
+        String.starts_with?(t, "Status:") ->
+          v = t |> String.replace_prefix("Status:", "") |> String.trim()
+          if v == "" or String.downcase(v) == "none", do: [], else: [v]
+
+        Enum.any?(@lpstat_meta_prefixes, &String.starts_with?(t, &1)) ->
+          []
+
+        String.starts_with?(raw, "\t") or String.starts_with?(raw, " ") ->
+          [t]
+
+        true ->
+          []
+      end
+    end)
+    |> Enum.uniq()
+  end
+
+  defp queued_jobs do
+    lpstat(["-o"])
+    |> then(&Regex.scan(~r/^(\S+)-\d+\s/m, &1))
+    |> Enum.reduce(%{}, fn [_, name], acc -> Map.update(acc, name, 1, &(&1 + 1)) end)
+  end
+
   def status do
     default =
       case Regex.run(~r/system default destination: (\S+)/, lpstat(["-d"])) do
@@ -27,9 +103,16 @@ defmodule AlnaslSetup.Server.Printers do
       end
 
     uris = for [_, n, u] <- Regex.scan(~r/^device for (\S+): (\S+)$/m, lpstat(["-v"])), into: %{}, do: {n, u}
+    jobs = queued_jobs()
+
+    p_out =
+      case lpstat(["-p", "-l"]) do
+        "" -> lpstat(["-p"])
+        out -> out
+      end
 
     printers =
-      for [_, name, rest] <- Regex.scan(~r/^printer (\S+) (.*)$/m, lpstat(["-p"])) do
+      for {name, rest, extra} <- parse_printers_output(p_out) do
         uri = Map.get(uris, name, "")
         # what is shown of the address: scheme and host, never a user name or a query in it
         shown = Regex.replace(~r/\/\/[^@\/]*@/, uri, "//") |> String.split("?") |> hd()
@@ -41,7 +124,14 @@ defmodule AlnaslSetup.Server.Printers do
             true -> "idle"
           end
 
-        %{"name" => name, "uri" => shown, "default" => name == default, "state" => state}
+        %{
+          "name" => name,
+          "uri" => shown,
+          "default" => name == default,
+          "state" => state,
+          "reasons" => extract_reasons(extra),
+          "jobs" => Map.get(jobs, name, 0)
+        }
       end
 
     %{"printers" => printers, "cups" => Box.unit_state("cups.service")["active"]}
@@ -79,12 +169,25 @@ defmodule AlnaslSetup.Server.Printers do
 
         fallback = usb |> String.slice(6..-1//1) |> String.split("?") |> hd() |> String.replace("/", "-")
         name = printer_name(b, fallback)
-        {name, ["lpadmin", "-p", name, "-E", "-v", usb, "-m", "raw"]}
+        {name, ["lpadmin", "-p", name, "-E", "-v", usb, "-m", "raw", "-o", "printer-error-policy=retry-job"]}
       else
         addr = b["address"] |> Py.str_or_empty() |> String.trim()
         if not Regex.match?(@addr_re, addr), do: raise(ArgumentError, "bad_printer_address")
         name = printer_name(b, addr)
-        {name, ["lpadmin", "-p", name, "-E", "-v", "ipp://#{addr}/ipp/print", "-m", "everywhere"]}
+
+        {name,
+         [
+           "lpadmin",
+           "-p",
+           name,
+           "-E",
+           "-v",
+           "ipp://#{addr}/ipp/print",
+           "-m",
+           "everywhere",
+           "-o",
+           "printer-error-policy=retry-job"
+         ]}
       end
 
     {rc, _out} = Sys.run(cmd, timeout: 60)
@@ -117,6 +220,21 @@ defmodule AlnaslSetup.Server.Printers do
     name = known(b)
     Sys.run(["lpadmin", "-x", name], timeout: 20)
     Py.log("printer removed: #{name}")
+    status()
+  end
+
+  def resume(b) do
+    name = known(b)
+    Sys.run(["cupsenable", name], timeout: 20)
+    Sys.run(["cupsaccept", name], timeout: 20)
+    Py.log("printer resumed: #{name}")
+    status()
+  end
+
+  def clear(b) do
+    name = known(b)
+    Sys.run(["cancel", "-a", name], timeout: 20)
+    Py.log("printer queue cleared: #{name}")
     status()
   end
 

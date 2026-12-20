@@ -342,6 +342,9 @@ defmodule AlnaslSetup.Server do
       "/api/net" ->
         Net.net_status()
 
+      "/api/time" ->
+        Net.time_status()
+
       "/api/wifi/scan" ->
         Wifi.scan()
 
@@ -481,6 +484,9 @@ defmodule AlnaslSetup.Server do
       "/api/hostname" ->
         Net.set_hostname(g(b, "hostname", ""))
 
+      "/api/time" ->
+        Net.set_time(obj!(b))
+
       "/api/services" ->
         Box.set_services(obj!(b))
 
@@ -556,7 +562,7 @@ defmodule AlnaslSetup.Server do
         Box.switch_mode(Py.str(g(b, "mode", "")), g(b, "confirm", ""))
 
       # Settings > Printers (polis) and Settings > Sound (nunki)
-      "/api/printers/" <> what when what in ["add", "default", "remove", "test"] ->
+      "/api/printers/" <> what when what in ["add", "default", "remove", "test", "resume", "clear"] ->
         if Box.running_role() != "polis", do: raise(ArgumentError, "not_polis")
         apply(Printers, String.to_existing_atom(what), [obj!(b)])
 
@@ -581,6 +587,10 @@ defmodule AlnaslSetup.Server do
       # "" puts the default back
       "/api/system/url" ->
         Box.system_url(Py.str(g(b, "url", "")))
+
+      # Tournament freeze: pause/resume nightly auto-updates (manual install/upgrade still allowed)
+      "/api/system/freeze" ->
+        Box.set_updates_frozen(g(b, "frozen", false))
 
       # The setup page on the hotspot (the portal passes these three on, and nothing else that changes anything).
       "/api/portal/join" ->
