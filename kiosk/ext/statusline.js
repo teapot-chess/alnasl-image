@@ -16,9 +16,9 @@
   host.style.cssText = "all:initial;position:fixed;left:0;right:0;bottom:0;height:" + H + "px;z-index:2147483646;display:block;pointer-events:none";
   var root = host.attachShadow({ mode: "closed" });
   var line = document.createElement("div");
-  line.style.cssText = "box-sizing:border-box;height:" + H + "px;width:100%;display:flex;align-items:center;justify-content:flex-end;gap:14px;" +
-    "padding:0 14px;background:#0f1419;border-top:1px solid #2b3745;color:#9fb0c3;" +
-    "font:500 13px/1 'DejaVu Sans',system-ui,sans-serif;white-space:nowrap;overflow:hidden";
+  line.style.cssText = "box-sizing:border-box;height:" + H + "px;width:100%;display:flex;align-items:center;justify-content:flex-end;gap:12px;" +
+    "padding:0 14px;background:#0a0c10;border-top:1px solid #252b38;color:#939eb0;" +
+    "font:500 12px/1 ui-monospace,'DejaVu Sans Mono',monospace;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden";
   root.appendChild(line);
 
   function put(parts) {

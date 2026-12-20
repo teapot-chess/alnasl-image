@@ -42,13 +42,13 @@
   host.style.cssText = "all:initial;position:fixed;top:0;left:0;right:0;height:" + BAR + "px;z-index:2147483647;display:block";
   var root = host.attachShadow({ mode: "closed" });
   var bar = document.createElement("div");
-  bar.style.cssText = "box-sizing:border-box;height:" + BAR + "px;width:100%;display:flex;align-items:center;gap:12px;padding:0 12px;" +
-    "background:#0f1419;border-bottom:1px solid #2b3745;font:600 20px/1 'DejaVu Sans',system-ui,sans-serif;color:#eaf0f6";
+  bar.style.cssText = "box-sizing:border-box;height:" + BAR + "px;width:100%;display:flex;align-items:center;gap:10px;padding:0 14px;" +
+    "background:#0e1015;border-bottom:1px solid #252b38;font:600 16px/1 system-ui,-apple-system,'Segoe UI','DejaVu Sans',sans-serif;color:#eef1f6";
   function button(primary) {
     var b = document.createElement("button");
     b.type = "button";
-    b.style.cssText = "box-sizing:border-box;height:42px;padding:0 20px;border-radius:10px;border:1px solid " + (primary ? "#4aa3ff" : "#2b3745") +
-      ";background:" + (primary ? "#2b78c9" : "#202a35") + ";color:#eaf0f6;font:inherit;cursor:pointer;touch-action:manipulation;margin:0";
+    b.style.cssText = "box-sizing:border-box;height:40px;padding:0 18px;border-radius:8px;border:1px solid " + (primary ? "#60a5fa" : "#364054") +
+      ";background:" + (primary ? "#2563eb" : "#1c2230") + ";color:" + (primary ? "#ffffff" : "#eef1f6") + ";font:inherit;cursor:pointer;touch-action:manipulation;margin:0";
     return b;
   }
   var back = button(true), menu = button(false), sp = document.createElement("div");

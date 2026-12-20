@@ -848,14 +848,46 @@ async function openAlnasl() {
 // An error from the server is a word; the sentence for it, when there is one.
 const errText = (e) => (TX.en[e.message] ? t(e.message) : e.message);
 // Compact screens (3.5 inch): the status line comes first. Hidden by CSS on big screens.
-function statusStrip(r) {
+// Big screens (HDMI): live box telemetry strip, hidden by CSS on compact screens.
+function statusStrips(r) {
   const addr = h("span", { class: "dim" }, "...");
+  const hHost = h("span", { class: "box-val" }, "...");
+  const hIp = h("span", { class: "box-val" }, "...");
+  const hVer = h("span", { class: "box-val" }, "...");
+  const hSys = h("span", { class: "box-val" }, "...");
   api("/api/sysinfo").then((i) => {
     const a = [].concat((i.net && i.net.eth0) || [], (i.net && i.net.wlan0) || []);
     addr.textContent = a.join("  ") || t("st_noaddr");
-  }).catch(() => { addr.textContent = "-"; });
-  return h("div", { class: "card statusbar", id: "status-strip" },
+    hHost.textContent = i.hostname || "-";
+    hIp.textContent = a.join(", ") || t("st_noaddr");
+    const ver = i.image_release && i.image_release.version
+      ? "v" + i.image_release.version + (i.image_release.slot ? " (" + t("upd_slot") + " " + i.image_release.slot + ")" : "")
+      : (i.image || "-");
+    hVer.textContent = ver;
+    const parts = [];
+    if (i.temp_c != null) parts.push(i.temp_c + " C");
+    if (i.mem_avail != null && i.mem_total != null) parts.push(fmtBytes(i.mem_avail) + " / " + fmtBytes(i.mem_total));
+    hSys.textContent = parts.join("  |  ") || "-";
+  }).catch(() => {
+    addr.textContent = "-";
+    hHost.textContent = "-";
+    hIp.textContent = "-";
+    hVer.textContent = "-";
+    hSys.textContent = "-";
+  });
+  const compact = h("div", { class: "card statusbar", id: "status-strip" },
     h("span", { class: "pill " + (S.role_up ? "ok" : "bad") }, ROLE_NAME[r] + " " + (S.role_up ? t("st_up") : t("st_down"))), addr);
+  const stat = (label, valEl) => h("div", { class: "box-stat" }, h("span", { class: "box-k" }, label), valEl);
+  const hero = h("div", { class: "card box-hero", id: "box-hero" },
+    h("div", { class: "box-hero-head" },
+      h("span", { class: "box-hero-role" }, ROLE_NAME[r]),
+      h("span", { class: "pill " + (S.role_up ? "ok" : "bad") }, S.role_up ? t("st_up") : t("st_down"))),
+    h("div", { class: "box-hero-stats" },
+      stat(t("hostname"), hHost),
+      stat(t("ethernet") + " / " + t("wifi"), hIp),
+      stat(t("image"), hVer),
+      stat(t("temp") + " / " + t("memory"), hSys)));
+  return [compact, hero];
 }
 // The box's access PIN on the menu's first screen (alnasl-pin): this is the box's own screen, so it shows it.
 function pinTile() {
@@ -877,7 +909,7 @@ function menu() {
   } else if (r === "polis") {
     roleTiles.push(tile(t("printers"), t("printers_tile"), () => go("/settings/printers")));
   }
-  shell(t("menu"), [statusStrip(r), hotspotCard(),
+  shell(t("menu"), [...statusStrips(r), hotspotCard(),
     h("h2", { class: "menu-sec-h", id: "menu-std-h" }, t("m_sec_std")),
     h("div", { class: "grid", id: "menu-std" },
       tile(t("m_settings"), t("m_settings_d"), () => go("/settings")),

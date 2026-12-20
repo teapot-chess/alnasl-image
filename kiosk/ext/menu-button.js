@@ -12,12 +12,14 @@
   var b = document.createElement("button");
   b.setAttribute("aria-label", "Menu");
   b.textContent = "☰";
-  b.style.cssText = "position:absolute;right:0;bottom:0;width:52px;height:52px;border-radius:26px;border:1px solid #ffffff55;" +
-    "background:#0f1419b0;color:#fff;font:26px/1 sans-serif;opacity:.45;cursor:pointer;padding:0;touch-action:manipulation";
-  b.addEventListener("pointerenter", function () { b.style.opacity = "1"; });
-  b.addEventListener("pointerleave", function () { b.style.opacity = ".45"; });
-  b.addEventListener("focus", function () { b.style.opacity = "1"; b.style.outline = "3px solid #4aa3ff"; b.style.outlineOffset = "3px"; });
-  b.addEventListener("blur", function () { b.style.opacity = ".45"; b.style.outline = "none"; });
+  b.style.cssText = "position:absolute;right:0;bottom:0;width:48px;height:48px;border-radius:12px;border:1px solid rgba(147,158,176,.35);" +
+    "background:rgba(21,25,34,.86);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:#eef1f6;" +
+    "box-shadow:0 4px 16px rgba(0,0,0,.45);font:22px/1 system-ui,sans-serif;opacity:.55;cursor:pointer;padding:0;touch-action:manipulation;" +
+    "transition:opacity .15s ease,border-color .15s ease,transform .1s ease";
+  b.addEventListener("pointerenter", function () { b.style.opacity = "1"; b.style.borderColor = "#60a5fa"; });
+  b.addEventListener("pointerleave", function () { b.style.opacity = ".55"; b.style.borderColor = "rgba(147,158,176,.35)"; });
+  b.addEventListener("focus", function () { b.style.opacity = "1"; b.style.outline = "2px solid #60a5fa"; b.style.outlineOffset = "2px"; });
+  b.addEventListener("blur", function () { b.style.opacity = ".55"; b.style.outline = "none"; });
   // v7.7.4: the menu server may have stopped for want of work; the next request starts it, which takes a few
   // seconds on a Pi 3. The browser keeps this page up until the answer, so say what is happening, and only if it
   // is slow (a running server answers long before the 600 ms).
@@ -31,7 +33,8 @@
     shade = document.createElement("div");
     shade.setAttribute("role", "status");
     shade.style.cssText = "position:fixed;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;" +
-      "padding:24px;background:#0f1419f2;color:#eaf0f6;font:600 26px/1.5 sans-serif;z-index:2147483647";
+      "padding:24px;background:rgba(14,16,21,.94);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:#eef1f6;" +
+      "font:600 22px/1.5 system-ui,-apple-system,'Segoe UI','DejaVu Sans',sans-serif;z-index:2147483647";
     shade.textContent = text;
     // its own box: the button's host is 0x0 in the corner, and fixed children cover the screen all the same
     host.style.display = "";  // hidden on a nunki broadcast until touched; F10 works there too

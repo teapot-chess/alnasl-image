@@ -17,10 +17,11 @@
     var root = host.attachShadow({ mode: "closed" });
     var box = document.createElement("div");
     box.style.cssText = "position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;" +
-      "background:#0f1419d0;color:#fff;font:700 38vh/1 sans-serif;text-shadow:0 0 4vh #4aa3ff";
+      "background:rgba(14,16,21,.92);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);color:#eef1f6;" +
+      "font:700 38vh/1 system-ui,-apple-system,'Segoe UI',sans-serif;text-shadow:0 0 4vh rgba(96,165,250,.6)";
     box.textContent = label;
     var s = document.createElement("div");
-    s.style.cssText = "font:500 5vh/1.3 sans-serif;margin-top:3vh;text-shadow:none";
+    s.style.cssText = "font:600 4.5vh/1.3 system-ui,-apple-system,'Segoe UI',sans-serif;color:#939eb0;margin-top:3vh;text-shadow:none";
     s.textContent = sub;
     box.appendChild(s);
     root.appendChild(box);
