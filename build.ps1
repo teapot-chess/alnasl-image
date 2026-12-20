@@ -31,7 +31,7 @@ param(
   [string]$PolisRepo = (Join-Path $PSScriptRoot "..\polis"),
   [string]$NunkiRepo = (Join-Path $PSScriptRoot "..\nunki"),
   [string[]]$Skip = @(),
-  [string]$Version = "7.0",
+  [string]$Version = "8.0",
   [switch]$Release,
   [string]$MinFrom = "",
   [string]$Notes = "",
@@ -128,7 +128,7 @@ Write-Host "== assemble the image"
 Vm-Run "ALNASL_TRAIN=$Train ALNASL_VERSION=$Version $RelEnv bash $W/assemble.sh"
 
 Write-Host "== verify (no hardware)"
-Vm-Run "$RelEnv bash $W/verify.sh > $W/verify.log 2>&1; grep -E 'FAIL|WARN' $W/verify.log; tail -n 1 $W/verify.log; true"   # the full log stays in verify.log on the VM
+Vm-Run "ALNASL_TRAIN=$Train $RelEnv bash $W/verify.sh > $W/verify.log 2>&1; grep -E 'FAIL|WARN' $W/verify.log; tail -n 1 $W/verify.log; true"   # the full log stays in verify.log on the VM
 
 Write-Host "== compress + checksum"
 Vm-Run "cd $W && rm -f $Img.xz && xz -T8 -6 -k $Img && sha256sum $Img.xz > $Img.xz.sha256 && ls -la $Img.xz"

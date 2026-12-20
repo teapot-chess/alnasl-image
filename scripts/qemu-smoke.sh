@@ -35,12 +35,13 @@ if [ "${QEMU_SECOND_BOOT:-0}" = 1 ] && [ -f qemu/sd.qcow2 ]; then
 else
 SECOND=0
 rm -rf qemu && mkdir qemu && touch qemu/ttyAMA0.log qemu/ttyS0.log
-L=$(losetup -f --show -P -r photon-alnasl-v7.img)
+IMG=photon-alnasl-${ALNASL_TRAIN:-v8}.img
+L=$(losetup -f --show -P -r $IMG)
 mkdir -p qm
 mount -o ro,noload ${L}p2 qm; cp qm/boot/vmlinuz-6.1.10-11.ph5 qm/boot/initrd.img-6.1.10-11.ph5 qemu/; umount qm
 mount -o ro ${L}p1 qm; cp qm/bcm2711-rpi-4-b.dtb qemu/; umount qm
 losetup -d $L
-docker run --rm -v $W:/w qemu-sys:trixie qemu-img create -f qcow2 -b /w/photon-alnasl-v7.img -F raw /w/qemu/sd.qcow2 8G >/dev/null   # v6 A/B: 8G (a power of two, as raspi4b wants) > the 6.6 GB image, so alnasl-data has room to grow the data partition
+docker run --rm -v $W:/w qemu-sys:trixie qemu-img create -f qcow2 -b /w/$IMG -F raw /w/qemu/sd.qcow2 8G >/dev/null   # v6 A/B: 8G (a power of two, as raspi4b wants) > the 6.6 GB image, so alnasl-data has room to grow the data partition
 fi
 # modprobe.blacklist=bcm2835_wdt: QEMU's bcm2835 power manager does not model the watchdog's countdown; it
 # resets the machine the moment the driver arms it, which systemd does right after switch-root (v6 enables

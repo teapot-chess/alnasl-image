@@ -7,7 +7,8 @@ set -uo pipefail
 if [ -z "${ALNASL_UNSHARED:-}" ]; then export ALNASL_UNSHARED=1; exec unshare -m --propagation private bash "$0" "$@"; fi
 W=/root/w-photon-img5
 . $W/lib-chroot.sh
-IMG=$W/photon-alnasl-v7.img
+ALNASL_TRAIN=${ALNASL_TRAIN:-v8}
+IMG=$W/photon-alnasl-$ALNASL_TRAIN.img
 KVER=6.1.10-11.ph5
 fail=0
 ok()  { echo "  ok   $*"; }
@@ -502,7 +503,7 @@ rm -rf $R/var/lib/alnasl-setup $R/tmp/setup-test.sh $R/tmp/setup.* $R/tmp/body $
 echo "== v4: PrivateTmp, policies, OSK extension, resolution, touch"
 if grep -E '^[[:space:]]*PrivateTmp=(yes|true|1)' $R/etc/systemd/system/alnasl-setup.service $R/etc/systemd/system/alnasl-setup.service.d/*.conf $R/usr/lib/systemd/system/alnasl-setup.service 2>/dev/null; then bad "alnasl-setup.service has PrivateTmp=yes (wpa_cli replies would be swallowed)"; else ok "alnasl-setup.service has no PrivateTmp=yes"; fi
 grep -q '^PrivateTmp=no' $R/etc/systemd/system/alnasl-setup.service && ok "alnasl-setup.service sets PrivateTmp=no explicitly" || bad "PrivateTmp=no missing"
-[ "$(cat $R/etc/alnasl/image-version)" = v7 ] && ok "image-version v7" || bad "image-version: $(cat $R/etc/alnasl/image-version)"
+[ "$(cat $R/etc/alnasl/image-version)" = "$ALNASL_TRAIN" ] && ok "image-version $ALNASL_TRAIN" || bad "image-version: $(cat $R/etc/alnasl/image-version)"
 grep -q '^KIOSK_RES="auto"' $R/usr/share/alnasl/defaults/etc/alnasl/kiosk.conf && ok "kiosk.conf defaults to KIOSK_RES=auto" || bad "kiosk.conf default resolution"
 grep -q 'KIOSK_RES' $R/usr/local/sbin/alnasl-kiosk && ok "alnasl-kiosk passes KIOSK_RES to the container" || bad "alnasl-kiosk lacks KIOSK_RES"
 KC=alnasl-kiosk:latest
@@ -811,7 +812,7 @@ end=$(( ($(pst 4) + $(psz 4)) * 512 )); [ $end -le 15000000000 ] && ok "image is
 cmount $R; chroot $R e2fsck -fn ${L}p4 >/dev/null 2>&1; rc=$?; chroot $R resize2fs -P ${L}p4 >/dev/null 2>&1; rr=$?; cumount $R
 [ $rc = 0 ] && [ $rr = 0 ] && ok "data partition: the image's own e2fsck and resize2fs accept it (no newer ext4 features)" || bad "the image's e2fsck ($rc) / resize2fs -P ($rr) refuse the data partition: made with a newer mke2fs?"
 dumpe2fs -h ${L}p2 2>/dev/null | awk -F: '/^Block count/{c=$2} /^Block size/{b=$2} END{exit !(c*b <= 3221225472)}' && ok "slot A's file system fits a slot" || bad "slot A's file system is larger than the partition"
-grep -q '^ALNASL_TRAIN=v7$' $R/etc/alnasl/image-release && grep -q -E '^ALNASL_VERSION=7\.[0-9]+' $R/etc/alnasl/image-release && ok "image-release: $(grep -h ALNASL_ $R/etc/alnasl/image-release | tr '\n' ' ')" || bad "image-release"
+grep -q "^ALNASL_TRAIN=$ALNASL_TRAIN$" $R/etc/alnasl/image-release && grep -q -E "^ALNASL_VERSION=${ALNASL_TRAIN#v}\.[0-9]+" $R/etc/alnasl/image-release && ok "image-release: $(grep -h ALNASL_ $R/etc/alnasl/image-release | tr '\n' ' ')" || bad "image-release"
 grep -E '^[^#]*[[:space:]]/[[:space:]]' $R/etc/fstab && bad "fstab still mounts / (the slot comes from the kernel command line)" || ok "fstab: no / line"
 grep -q -i swap $R/etc/fstab && bad "fstab has swap" || ok "fstab: no swap"
 grep -q "^PARTUUID=$DISK_ID-01[[:space:]]*/boot/efi" $R/etc/fstab && ok "fstab: /boot/efi by PARTUUID $DISK_ID-01" || bad "fstab /boot/efi line"

@@ -17,15 +17,15 @@ if [ -z "${ALNASL_UNSHARED:-}" ]; then export ALNASL_UNSHARED=1; exec unshare -m
 W=/root/w-photon-img5
 cd $W
 . $W/lib-chroot.sh
-IMG=$W/photon-alnasl-v7.img
 KVER=6.1.10-11.ph5
 # v6 A/B (docs/v6-plan.md, "Updates without reflashing"): boot (FAT) | system A | system B | data.
 # Each system slot is SLOT_MB; data starts at DATA_MB and grows to the end of the card at the first
 # boot. The image file is ~6.6 GB, mostly zeros (slot B, data): it compresses to next to nothing. The
 # card must be 16 GB or larger. Every v6+ image has the same MBR disk identifier: grub and the kernel
 # find the slots by it (root=PARTUUID=416c6e73-02 / -03), and so do the updates.
-ALNASL_TRAIN=${ALNASL_TRAIN:-v7}
-ALNASL_VERSION=${ALNASL_VERSION:-7.0}
+ALNASL_TRAIN=${ALNASL_TRAIN:-v8}
+ALNASL_VERSION=${ALNASL_VERSION:-8.0}
+IMG=$W/photon-alnasl-$ALNASL_TRAIN.img
 SLOT_MB=${SLOT_MB:-3072}
 DATA_MB=${DATA_MB:-512}
 DISK_ID=416c6e73
@@ -292,6 +292,7 @@ for d in var/lib/arkab var/lib/polis var/lib/polis-update var/lib/nunki var/lib/
   install -d -m 0755 $R/$d
 done
 for f in keyboard.conf kiosk.conf; do rm -f $R/etc/alnasl/$f; ln -s /data/etc/alnasl/$f $R/etc/alnasl/$f; done
+printf '%s\n' "$ALNASL_TRAIN" > $R/etc/alnasl/image-version
 cat > $R/etc/alnasl/image-release <<REL
 # Which image this system slot holds (v6 A/B updates); written by assemble.sh. A train is a major
 # image line: within it updates install by themselves at night; another train only when asked for.
