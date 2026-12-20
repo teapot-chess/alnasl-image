@@ -141,3 +141,4 @@ it to do and a shell watcher starts it again, and the setup server stops after f
 socket (docs/on-demand.md). Remote access: Tailscale SSH is set to match the running image at every start of
 tailscaled, so an update from a debug image to a normal one no longer leaves a box with neither SSH
 (docs/remote-access.md).
+7.7.8: Alnasl 0.35.0 (UI overhaul, dependency security updates, PGN `[%clk]` fixes, API/bridge and Lichess hardening) and Arkab 0.7.10 (security updates, `[%clk]` and protocol hardening); Polis 0.7.1 and Nunki 0.9.2 unchanged.
