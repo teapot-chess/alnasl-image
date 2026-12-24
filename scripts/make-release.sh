@@ -79,7 +79,7 @@ echo "$FILE: $((zsize >> 20)) MiB, sha256 $sha"
 
 # The entry and index.json: scripts/release-index.exs (Elixir, no Python). With a local elixir it runs
 # directly; otherwise in the Elixir image of the build, which needs the directories mounted at their own paths.
-ELIXIR_IMAGE=${ELIXIR_IMAGE:-hexpm/elixir:1.20.4-erlang-29.0.6-debian-bookworm-20261020-slim}
+ELIXIR_IMAGE=${ELIXIR_IMAGE:-hexpm/elixir:1.20.5-erlang-29.2.1-debian-bookworm-20261218-slim}
 HERE=$(cd "$(dirname "$0")" && pwd)
 ABS_OUT=$(cd "$OUT" && pwd)
 ABS_OLD=""

@@ -4,7 +4,7 @@
 # small, so it is built here with ALSA only and replaces that one. The box's own libasound (Photon's
 # alsa-lib) is used at run time. Everything lands in /opt/espeak-ng; /usr/local/bin/espeak-ng (overlay) sets
 # the two paths and runs it. Same base as the app builds (already on the VM, nothing new to pull).
-FROM --platform=linux/arm64 hexpm/elixir:1.20.4-erlang-29.0.6-debian-bookworm-20261020-slim
+FROM --platform=linux/arm64 hexpm/elixir:1.20.5-erlang-29.2.1-debian-bookworm-20261218-slim
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends espeak-ng espeak-ng-data build-essential git ca-certificates \
