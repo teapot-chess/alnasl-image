@@ -2,7 +2,7 @@
 # painter, the system updater) as an aarch64 release inside an arm64 container (qemu-user on the build VM),
 # the way arkab/Dockerfile builds Arkab. Debian 12 "bookworm": glibc 2.36, the same as Photon 5.0. The source
 # is `git archive HEAD:setup-app` of this repository (build.ps1), so the image ships what is committed.
-FROM --platform=linux/arm64 hexpm/elixir:1.20.4-erlang-29.0.6-debian-bookworm-20261020-slim
+FROM --platform=linux/arm64 hexpm/elixir:1.20.5-erlang-29.2.1-debian-bookworm-20261218-slim
 
 # gcc for alnasl-fbtool (the two ioctls the painter needs); openssl, flock (util-linux) and zstd for the tests
 # that sign, verify, lock and unpack for real.

@@ -24,7 +24,7 @@
 # those come from libvips' text renderer (pango + freetype) through the Vix library, the one dependency.
 # Run it where Vix's precompiled libvips works: Linux, so in the Elixir image on the build VM:
 #
-#   docker run --rm -v "$PWD:$PWD" -w "$PWD" hexpm/elixir:1.20.4-erlang-29.0.6-debian-bookworm-20261020-slim \
+#   docker run --rm -v "$PWD:$PWD" -w "$PWD" hexpm/elixir:1.20.5-erlang-29.2.1-debian-bookworm-20261218-slim \
 #       elixir scripts/render-splash.exs alnasl/alnasl-src.tar fonts/DejaVuSansMono.ttf --out /tmp/splash-new --compare overlay/usr/share/alnasl/splash
 #
 # (Mix.install fetches vix and its precompiled NIF on the first run: needs the network, ~30 MB.)

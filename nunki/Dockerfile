@@ -4,7 +4,7 @@
 # Nunki repo's HEAD (build.ps1), so the image ships exactly what is on main.
 # Nunki has JavaScript of its own (esbuild): mix assets.deploy after compile, because the colocated hooks
 # come out of the compiler (as in its own release workflow).
-FROM --platform=linux/arm64 hexpm/elixir:1.20.4-erlang-29.0.6-debian-bookworm-20261020-slim
+FROM --platform=linux/arm64 hexpm/elixir:1.20.5-erlang-29.2.1-debian-bookworm-20261218-slim
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends build-essential git ca-certificates curl \

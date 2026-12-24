@@ -18,7 +18,7 @@ set -euo pipefail
 [ $# -eq 2 ] || { sed -n '2,15p' "$0"; exit 1; }
 ROOT=${1%/}; BOOT=${2%/}
 HERE=$(cd "$(dirname "$0")" && pwd)
-ELIXIR_IMAGE=${ELIXIR_IMAGE:-hexpm/elixir:1.20.4-erlang-29.0.6-debian-bookworm-20261020-slim}
+ELIXIR_IMAGE=${ELIXIR_IMAGE:-hexpm/elixir:1.20.5-erlang-29.2.1-debian-bookworm-20261218-slim}
 
 say() { echo "bootscreen: $*"; }
 

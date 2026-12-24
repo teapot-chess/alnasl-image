@@ -2,7 +2,7 @@
 # on the build VM). Debian 12 "bookworm" has glibc 2.36, the same as the
 # Photon 5.0 image the release will run on; OpenSSL 3 and libtinfo.so.6 match
 # too. OTP 29 + Elixir 1.20 as in Alnasl's CI.
-FROM --platform=linux/arm64 hexpm/elixir:1.20.4-erlang-29.0.6-debian-bookworm-20261020-slim
+FROM --platform=linux/arm64 hexpm/elixir:1.20.5-erlang-29.2.1-debian-bookworm-20261218-slim
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends build-essential git ca-certificates curl \

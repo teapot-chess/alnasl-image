@@ -2,7 +2,7 @@
 # alnasl/Dockerfile does for Alnasl. Debian 12 "bookworm" has glibc 2.36, the same as Photon 5.0, and Arkab's
 # own install.sh wants 2.35 or newer. OTP 29 + Elixir 1.20 as in Arkab's CI. The source is `git archive` of
 # the Arkab repo's HEAD (build.ps1), so the image ships exactly what is on main.
-FROM --platform=linux/arm64 hexpm/elixir:1.20.4-erlang-29.0.6-debian-bookworm-20261020-slim
+FROM --platform=linux/arm64 hexpm/elixir:1.20.5-erlang-29.2.1-debian-bookworm-20261218-slim
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends build-essential git ca-certificates curl \

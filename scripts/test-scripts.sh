@@ -7,7 +7,7 @@
 # compares bytes. If you change one of those snippets in assemble.sh, change it here too.
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
-ELIXIR_IMAGE=${ELIXIR_IMAGE:-hexpm/elixir:1.20.4-erlang-29.0.6-debian-bookworm-20261020-slim}
+ELIXIR_IMAGE=${ELIXIR_IMAGE:-hexpm/elixir:1.20.5-erlang-29.2.1-debian-bookworm-20261218-slim}
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 fails=0
 ok()  { echo "ok   $1"; }
